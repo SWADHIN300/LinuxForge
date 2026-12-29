@@ -43,6 +43,8 @@ Open the [dashboard](http://localhost:3000). To check the services separately, o
 
 For a production frontend build, run `npm run build` and `npm start` from `frontend/` with the API running separately.
 
+For the hosted frontend, Vercel builds the GitHub `main` branch with **Root Directory** set to `frontend` and the **Next.js** framework preset. Leave `API_BASE_URL` and `NEXT_PUBLIC_API_BASE_URL` unset for the frontend-only preview.
+
 ## Try the container lifecycle
 
 From the repository root, run this example once as an ordinary user. It uses the bundled `alpine:3.18` sample archive and takes the container ID from the engine response. The sample is a small fixture for exercising the workflow. Supply a root filesystem containing your application and its dependencies to run a real workload.
