@@ -186,18 +186,18 @@ export default function RegistryPage() {
 
   return (
     <div className="space-y-8 animate-fade-in">
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-['Space_Grotesk'] text-4xl font-bold tracking-tight text-[#e5e1e4] mb-2">Container Registry</h1>
           <p className="text-[#c2c6d6]">Manage and distribute your forged images across the cluster.</p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex max-w-full flex-wrap items-center gap-4">
           <div className="relative">
             <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[#8c909f]">search</span>
             <input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="bg-[#201f22] border border-[#424754]/30 rounded-xl pl-12 pr-6 py-3 text-sm focus:outline-none focus:border-[#adc6ff]/50 w-72 transition-all text-[#e5e1e4]"
+              className="bg-[#201f22] border border-[#424754]/30 rounded-xl pl-12 pr-6 py-3 text-sm focus:outline-none focus:border-[#adc6ff]/50 w-72 max-w-full transition-all text-[#e5e1e4]"
               placeholder="Filter registry..."
             />
           </div>
@@ -231,7 +231,7 @@ export default function RegistryPage() {
         ))}
       </div>
 
-      <div className="bg-[#201f22] rounded-xl overflow-hidden shadow-2xl">
+      <div className="bg-[#201f22] rounded-xl overflow-x-auto shadow-2xl">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-[#2a2a2c]/50 border-b border-[#424754]/20">
@@ -263,7 +263,7 @@ export default function RegistryPage() {
       {pushOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-[#131315]/80 backdrop-blur-md" onClick={resetModal} />
-          <div className="relative bg-[#201f22] border border-[#424754]/30 rounded-2xl w-full max-w-xl overflow-hidden shadow-[0_32px_64px_-12px_rgba(173,198,255,0.15)]">
+          <div className="relative bg-[#201f22] border border-[#424754]/30 rounded-2xl w-full max-w-xl max-h-full overflow-y-auto shadow-[0_32px_64px_-12px_rgba(173,198,255,0.15)]">
             <div className="p-8">
               <div className="flex items-start justify-between mb-8">
                 <div>

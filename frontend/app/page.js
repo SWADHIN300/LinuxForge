@@ -96,7 +96,7 @@ export default function DashboardPage() {
     <div className="space-y-8 animate-fade-in">
 
       {/* ── Page Header ─────────────────────────────────────────── */}
-      <header className="flex items-end justify-between gap-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-['Space_Grotesk'] text-4xl font-bold text-[#e5e1e4] tracking-tight">Dashboard</h1>
           <p className="text-[#c2c6d6] mt-1 text-lg">
@@ -150,7 +150,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-10 gap-8">
 
         {/* Left 60% — Network Overview + Container Table */}
-        <div className="lg:col-span-6 space-y-8">
+        <div className="min-w-0 lg:col-span-6 space-y-8">
           <section className="bg-[#1c1b1d] rounded-xl p-8 border border-[#424754]/10">
             {/* Running containers table */}
             <div>
