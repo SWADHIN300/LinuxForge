@@ -31,7 +31,7 @@
  *   3. Recreate overlay directory structure.
  *   4. Extract rootfs.tar.gz into new container's rootfs/.
  *   5. Save updated state.json for the restored container.
- *   6. (CRIU) If *.img files present: `criu restore --images-dir <dir>`
+ *   Restore creates a logical snapshot with no running process.
  *
  * FUNCTIONS:
  *   checkpoint_create()  — snapshot a running container to a directory
@@ -42,6 +42,7 @@
  */
 
 #define _GNU_SOURCE
+#include <libgen.h>
 #include "../include/checkpoint.h"
 #include "../include/export.h"
 #include "../include/container.h"
@@ -81,7 +82,7 @@ static int checkpoint_has_criu(void) {
 #endif
 }
 
-int checkpoint_create(const char *container_id, const char *checkpoint_dir, int json_output) {
+static int write_snapshot(const char *container_id, const char *checkpoint_dir, int *dumped) {
     ContainerState state;
     char state_src[MAX_PATH_LEN];
     char state_dest[MAX_PATH_LEN];
@@ -94,7 +95,6 @@ int checkpoint_create(const char *container_id, const char *checkpoint_dir, int 
 
     if (!container_id || !checkpoint_dir) return -1;
     if (read_container_state(container_id, &state) != 0) return -1;
-    if (mkdir_p(checkpoint_dir) != 0) return -1;
 
     if (format_buffer(state_src, sizeof(state_src), "%s/%s/state.json",
                       CONTAINERS_DIR, container_id) != 0 ||
@@ -148,6 +148,27 @@ int checkpoint_create(const char *container_id, const char *checkpoint_dir, int 
         return -1;
     }
     free(json);
+    *dumped = criu_ok;
+    return 0;
+}
+
+int checkpoint_create(const char *container_id, const char *checkpoint_dir, int json_output) {
+    char path[MAX_PATH_LEN], staging[MAX_PATH_LEN];
+    int criu_ok = 0;
+
+    if (!checkpoint_dir || !*checkpoint_dir ||
+        format_buffer(path, sizeof(path), "%s", checkpoint_dir) != 0) return -1;
+    char *parent = dirname(path);
+    if (mkdir_p(parent) != 0 ||
+        format_buffer(staging, sizeof(staging), "%s/.checkpoint-XXXXXX", parent) != 0 ||
+        !mkdtemp(staging)) return -1;
+
+    if (write_snapshot(container_id, staging, &criu_ok) != 0 ||
+        rename(staging, checkpoint_dir) != 0) {
+        perror("Could not publish checkpoint");
+        rmdir_recursive(staging);
+        return -1;
+    }
 
     if (json_output) {
         printf("{\n");
@@ -228,6 +249,9 @@ int checkpoint_restore(const char *checkpoint_dir, const char *new_name, int jso
     json_set(&state, "id", container_id);
     json_set(&state, "name", new_name);
     json_set(&state, "status", "restored");
+    json_set(&state, "ip", "");
+    json_set(&state, "ipv6", "");
+    json_set(&state, "stack_name", "");
     json_set_raw(&state, "runtime_live", "false");
     json_set_raw(&state, "pid", "0");
     json_set(&state, "rootfs", rootfs);
@@ -337,7 +361,7 @@ int checkpoint_list(int json_output) {
                 free(data);
             }
 
-            format_size(checkpoint_dir_size(metadata_path), size, sizeof(size));
+            format_size(checkpoint_dir_size(dirname(metadata_path)), size, sizeof(size));
             printf("%-24s %-12s %-12s %s\n",
                    entry->d_name,
                    json_get(&meta, "container_id") ? json_get(&meta, "container_id") : "-",

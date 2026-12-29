@@ -307,18 +307,21 @@ int network_init(void) {
     printf("  Adding NAT rule...               ");
     fflush(stdout);
     snprintf(cmd, sizeof(cmd),
+             "iptables -t nat -C POSTROUTING -s %s -j MASQUERADE 2>/dev/null || "
              "iptables -t nat -A POSTROUTING -s %s -j MASQUERADE 2>/dev/null",
-             BRIDGE_SUBNET);
+             BRIDGE_SUBNET, BRIDGE_SUBNET);
     (void) system(cmd);
 
     /* Allow forwarding on bridge */
     snprintf(cmd, sizeof(cmd),
+             "iptables -C FORWARD -i %s -o %s -j ACCEPT 2>/dev/null || "
              "iptables -A FORWARD -i %s -o %s -j ACCEPT 2>/dev/null",
-             BRIDGE_NAME, BRIDGE_NAME);
+             BRIDGE_NAME, BRIDGE_NAME, BRIDGE_NAME, BRIDGE_NAME);
     (void) system(cmd);
     snprintf(cmd, sizeof(cmd),
+             "ip6tables -C FORWARD -i %s -o %s -j ACCEPT 2>/dev/null || "
              "ip6tables -A FORWARD -i %s -o %s -j ACCEPT 2>/dev/null",
-             BRIDGE_NAME, BRIDGE_NAME);
+             BRIDGE_NAME, BRIDGE_NAME, BRIDGE_NAME, BRIDGE_NAME);
     ret = system(cmd);
     if (ret != 0) {
         printf("⚠ (iptables may have failed — need sudo)\n");
@@ -327,21 +330,13 @@ int network_init(void) {
         printf("✓\n");
     }
 
-    /* Write initial state */
-    NetworkState state;
-    memset(&state, 0, sizeof(state));
-    strncpy(state.bridge_name, BRIDGE_NAME, sizeof(state.bridge_name) - 1);
-    strncpy(state.bridge_ip, BRIDGE_IP, sizeof(state.bridge_ip) - 1);
-    strncpy(state.bridge_ipv6, BRIDGE_IPV6, sizeof(state.bridge_ipv6) - 1);
-    strncpy(state.subnet, BRIDGE_SUBNET, sizeof(state.subnet) - 1);
-    strncpy(state.ipv6_subnet, BRIDGE_IPV6_SUBNET, sizeof(state.ipv6_subnet) - 1);
-    state.next_ip_octet = 2;
-    state.next_ipv6_suffix = 2;
-    state.connection_count = 0;
-
-    if (network_write_state(&state) != 0) {
-        fprintf(stderr, "Error: failed to write network state\n");
-        return -1;
+    /* Re-initializing the bridge must preserve leases and peer connections. */
+    if (!file_exists(NETWORK_STATE)) {
+        NetworkState state;
+        if (network_read_state(&state) != 0 || network_write_state(&state) != 0) {
+            fprintf(stderr, "Error: failed to initialize network state\n");
+            return -1;
+        }
     }
 
     printf("\nNetwork initialized");
