@@ -538,8 +538,7 @@ int env_list_cmd(const char *container_id, int json_output) {
         if (!arr_json) return -1;
         result.count = 0;
         json_set(&result, "container_id", container_id);
-        json_set_raw(&result, "env", arr_json);
-        json = json_stringify_pretty(&result);
+        json = json_stringify_with_raw(&result, "env", arr_json);
         free(arr_json);
         if (!json) return -1;
         printf("%s\n", json);
@@ -639,6 +638,10 @@ int container_rename(const char *container_id, const char *new_name, int json_ou
 }
 
 int run_container(int argc, char *argv[]) {
+    return container_create(argc, argv, NULL);
+}
+
+int container_create(int argc, char *argv[], char *created_id) {
     const char *name = get_flag_value(argc, argv, "--name");
     const char *image = get_flag_value(argc, argv, "--image");
     const char *cpuset = get_flag_value(argc, argv, "--cpuset");
@@ -947,17 +950,23 @@ int run_container(int argc, char *argv[]) {
                          "Runtime bootstrap unavailable; recorded metadata only.");
     }
 
-    if (json_output) {
-        printf("{\n");
-        printf("  \"id\": \"%s\",\n", container_id);
-        printf("  \"name\": \"%s\",\n", container_name);
-        printf("  \"status\": \"running\",\n");
-        printf("  \"image\": \"%s\",\n", image ? image : "");
-        printf("  \"command\": \"%s\",\n", command);
-        printf("  \"ip\": \"%s\",\n", ip);
-        printf("  \"ipv6\": \"%s\",\n", ipv6);
-        printf("  \"runtime_live\": %s\n", runtime_live ? "true" : "false");
-        printf("}\n");
+    if (created_id) {
+        memcpy(created_id, container_id, ID_LEN + 1);
+    } else if (json_output) {
+        JsonObject result = {0};
+        json_set(&result, "id", container_id);
+        json_set(&result, "name", container_name);
+        json_set(&result, "status", "running");
+        json_set(&result, "image", image ? image : "");
+        json_set(&result, "command", command);
+        json_set(&result, "ip", ip);
+        json_set(&result, "ipv6", ipv6);
+        json_set_raw(&result, "runtime_live", runtime_live ? "true" : "false");
+        char *output = json_stringify_pretty(&result);
+        if (output) {
+            puts(output);
+            free(output);
+        }
     } else {
         printf("Container %s is running.\n", container_id);
         printf("  Name:    %s\n", container_name);

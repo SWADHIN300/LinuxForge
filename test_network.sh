@@ -1,10 +1,16 @@
-#!/bin/bash
-cd /mnt/c/Users/swadh/LinuXForge/mycontainer
+#!/bin/sh
+set -eu
+binary="$(cd "$(dirname "$0")" && pwd)/mycontainer_linux"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+mkdir network bin
+for tool in iptables ip6tables; do
+    printf '%s\n' '#!/bin/sh' 'exit 0' > "bin/$tool"
+    chmod +x "bin/$tool"
+done
+export PATH="$work/bin:$PATH"
 
-# First init the network to create the directory
-./mycontainer network init 2>/dev/null
-
-# Now write test state with 2 containers
 cat > network/state.json << 'EOF'
 {
   "bridge": {
@@ -39,38 +45,20 @@ cat > network/state.json << 'EOF'
 }
 EOF
 
-echo "=== TEST 3: NETWORKING ==="
-echo ""
-echo "--- network ls ---"
-./mycontainer network ls
-echo ""
 
-echo "--- network connect web-01 db-01 ---"
-./mycontainer network connect a3f9c2b1 b7e3d1c2 2>/dev/null
-echo ""
-
-echo "--- network ls after connect ---"
-./mycontainer network ls
-echo ""
-
-echo "--- network inspect web-01 ---"
-./mycontainer network inspect a3f9c2b1
-echo ""
-
-echo "--- network inspect db-01 --json ---"
-./mycontainer network inspect b7e3d1c2 --json
-echo ""
-
-echo "--- network disconnect ---"
-./mycontainer network disconnect a3f9c2b1 b7e3d1c2 2>/dev/null
-echo ""
-
-echo "--- network ls after disconnect ---"
-./mycontainer network ls
-echo ""
-
-echo "--- network destroy ---"
-./mycontainer network destroy 2>/dev/null
-echo ""
-
-echo "=== ALL NETWORK TESTS COMPLETE ==="
+assert_links() {
+    python3 - "$1" <<'PY'
+import json, sys
+with open("network/state.json") as state:
+    first, second = json.load(state)["connections"]
+for current, peer in [(first, second), (second, first)]:
+    expected = [peer["container_id"]] if sys.argv[1] == "connected" else []
+    assert current["connected_to"] == expected, current
+PY
+}
+"$binary" network ls
+"$binary" network connect a3f9c2b1 b7e3d1c2
+assert_links connected
+"$binary" network inspect b7e3d1c2 --json | python3 -m json.tool >/dev/null
+"$binary" network disconnect a3f9c2b1 b7e3d1c2
+assert_links disconnected

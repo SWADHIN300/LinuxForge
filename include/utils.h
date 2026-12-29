@@ -57,6 +57,7 @@ void json_array_free(JsonArray *arr);
 /* ---- File I/O ---- */
 
 /* Read entire file into malloc'd buffer. Caller must free(). Returns NULL on error. */
+int run_program(char *const argv[]);
 char *read_file(const char *path);
 
 /* Write string to file (overwrites). Returns 0 on success, -1 on error. */
@@ -106,10 +107,13 @@ void json_set(JsonObject *obj, const char *key, const char *value);
 void json_set_raw(JsonObject *obj, const char *key, const char *value);
 
 /* Serialize a JsonObject to a JSON string. Caller must free(). */
+const char *json_compound_end(const char *p);
+void write_quoted(FILE *out, const char *value);
 char *json_stringify(const JsonObject *obj);
 
 /* Serialize a JsonObject with pretty printing (indented). Caller must free(). */
 char *json_stringify_pretty(const JsonObject *obj);
+char *json_stringify_with_raw(const JsonObject *obj, const char *key, const char *raw);
 
 /* Free any internal allocations in a JsonObject (currently a no-op for stack arrays). */
 void json_free(JsonObject *obj);

@@ -185,43 +185,6 @@ static int stack_parse_file(const char *stack_file, StackConfig *config) {
     return 0;
 }
 
-static int stack_find_container_by_name(const char *name, char *container_id, size_t id_len) {
-    DIR *dir;
-    struct dirent *entry;
-    int found = 0;
-    char best_created_at[32] = "";
-
-    if (!name || !container_id) return -1;
-    if (!dir_exists(CONTAINERS_DIR)) return -1;
-
-    dir = opendir(CONTAINERS_DIR);
-    if (!dir) return -1;
-
-    while ((entry = readdir(dir)) != NULL) {
-        JsonObject state;
-        const char *container_name;
-        if (entry->d_name[0] == '.') continue;
-        if (container_load_state_json(entry->d_name, &state) != 0) continue;
-        container_name = json_get(&state, "name");
-        if (container_name && strcmp(container_name, name) == 0) {
-            const char *created_at = json_get(&state, "created_at");
-
-            if (!found ||
-                (created_at && strcmp(created_at, best_created_at) > 0)) {
-                strncpy(container_id, entry->d_name, id_len - 1);
-                container_id[id_len - 1] = '\0';
-                strncpy(best_created_at, created_at ? created_at : "",
-                        sizeof(best_created_at) - 1);
-                best_created_at[sizeof(best_created_at) - 1] = '\0';
-                found = 1;
-            }
-        }
-    }
-
-    closedir(dir);
-    return found ? 0 : -1;
-}
-
 static int stack_guess_command(const char *image_ref, char *command, size_t command_len) {
     char name[64];
     char tag[32];
@@ -353,14 +316,7 @@ int stack_up(const char *stack_file, int json_output) {
         }
 
         argv_run[argc_run++] = command;
-        if (run_container(argc_run, argv_run) != 0) {
-            return -1;
-        }
-
-        if (stack_find_container_by_name(item->name, container_ids[started], sizeof(container_ids[started])) != 0) {
-            fprintf(stderr, "Error: failed to resolve container ID for %s\n", item->name);
-            return -1;
-        }
+        if (container_create(argc_run, argv_run, container_ids[started]) != 0) return -1;
 
         JsonObject state;
         if (container_load_state_json(container_ids[started], &state) == 0) {
@@ -385,12 +341,14 @@ int stack_up(const char *stack_file, int json_output) {
     }
 
     dns_update_hosts(NULL);
-    stack_write_state(&config, container_ids, started);
+    if (stack_write_state(&config, container_ids, started) != 0) return -1;
 
     if (json_output) {
         printf("{\n");
         printf("  \"success\": true,\n");
-        printf("  \"name\": \"%s\",\n", config.name);
+        fputs("  \"name\": ", stdout);
+        write_quoted(stdout, config.name);
+        puts(",");
         printf("  \"count\": %d\n", started);
         printf("}\n");
     } else {
@@ -452,7 +410,9 @@ int stack_down(const char *stack_file_or_name, int json_output) {
     dns_update_hosts(NULL);
 
     if (json_output) {
-        printf("{\n  \"success\": true,\n  \"name\": \"%s\"\n}\n", config.name);
+        fputs("{\"success\":true,\"name\":", stdout);
+        write_quoted(stdout, config.name);
+        puts("}");
     } else {
         printf("Stack %s is down\n", config.name);
     }
@@ -506,8 +466,7 @@ int stack_status(const char *stack_name, int json_output) {
         if (!arr_str) return -1;
         result.count = 0;
         json_set(&result, "name", stack_name);
-        json_set_raw(&result, "containers", arr_str);
-        json = json_stringify_pretty(&result);
+        json = json_stringify_with_raw(&result, "containers", arr_str);
         free(arr_str);
         if (!json) return -1;
         printf("%s\n", json);

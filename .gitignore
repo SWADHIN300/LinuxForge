@@ -33,3 +33,4 @@ stats/*.db
 
 # Test artifacts
 .test-smoke-id
+/mycontainer_linux

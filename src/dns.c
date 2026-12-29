@@ -192,8 +192,7 @@ int dns_list(int json_output) {
         if (!arr_str) return -1;
 
         result.count = 0;
-        json_set_raw(&result, "entries", arr_str);
-        json = json_stringify_pretty(&result);
+        json = json_stringify_with_raw(&result, "entries", arr_str);
         free(arr_str);
         if (!json) return -1;
         printf("%s\n", json);

@@ -236,99 +236,36 @@ int commit_container(const char *container_id,
         return -1;
     }
 
-    char cmd[MAX_CMD_LEN];
-
-    /* Check if upper directory exists and has content */
+    int rc;
     if (dir_exists(state.overlay_upper)) {
-        if (format_buffer(cmd, sizeof(cmd),
-                          "tar -czf %s -C %s . 2>/dev/null",
-                          upper_tar, state.overlay_upper) != 0) {
-            fprintf(stderr, "Error: command too long while archiving writable layer\n");
-            rmdir_recursive(tmp_dir);
-            return -1;
-        }
-        system(cmd);
+        rc = run_program((char *[]){"tar", "-czf", upper_tar, "-C", state.overlay_upper, ".", NULL});
     } else {
-        /* Create an empty tarball if no changes */
-        if (format_buffer(cmd, sizeof(cmd),
-                          "tar -czf %s --files-from /dev/null 2>/dev/null",
-                          upper_tar) != 0) {
-            fprintf(stderr, "Error: command too long while creating empty layer\n");
-            rmdir_recursive(tmp_dir);
-            return -1;
-        }
-        system(cmd);
+        rc = run_program((char *[]){"tar", "-czf", upper_tar, "--files-from", "/dev/null", NULL});
     }
-    if (!json_output) printf("✓\n");
-
-    /* Step 3: Get base image and merge */
-    if (!json_output) { printf("Merging with base image...       "); fflush(stdout); }
-
-    /* Create merged directory */
-    char merged_dir[MAX_PATH_LEN];
-    if (format_buffer(merged_dir, sizeof(merged_dir), "%s/merged", tmp_dir) != 0) {
-        fprintf(stderr, "Error: merged path too long for %s\n", container_id);
+    char merged_dir[MAX_PATH_LEN], new_rootfs[MAX_PATH_LEN];
+    if (rc != 0 || format_buffer(merged_dir, sizeof(merged_dir), "%s/merged", tmp_dir) != 0 ||
+        mkdir_p(merged_dir) != 0) {
         rmdir_recursive(tmp_dir);
         return -1;
     }
-    mkdir_p(merged_dir);
 
-    /* Extract base image if we know it */
-    if (strlen(state.image) > 0) {
-        char base_name[64], base_tag[32];
-        if (split_name_tag(state.image, base_name, sizeof(base_name),
-                           base_tag, sizeof(base_tag)) == 0) {
-            Image base_img;
-            if (registry_find(base_name, base_tag, &base_img) == 0) {
-                /* Extract base image to merged dir */
-                if (format_buffer(cmd, sizeof(cmd),
-                                  "tar -xzf %s -C %s 2>/dev/null",
-                                  base_img.rootfs_path, merged_dir) != 0) {
-                    fprintf(stderr, "Error: command too long while extracting base image\n");
-                    rmdir_recursive(tmp_dir);
-                    return -1;
-                }
-                system(cmd);
-            }
-        }
-    } else if (dir_exists(state.overlay_lower)) {
-        /* Copy lower layer contents */
-        if (format_buffer(cmd, sizeof(cmd), "cp -a %s/. %s/ 2>/dev/null",
-                          state.overlay_lower, merged_dir) != 0) {
-            fprintf(stderr, "Error: command too long while copying lower layer\n");
-            rmdir_recursive(tmp_dir);
-            return -1;
-        }
-        system(cmd);
+    if (dir_exists(state.overlay_lower)) {
+        char source[MAX_PATH_LEN];
+        rc = format_buffer(source, sizeof(source), "%s/.", state.overlay_lower);
+        if (rc == 0) rc = run_program((char *[]){"cp", "-a", "--", source, merged_dir, NULL});
+    } else if (state.image[0]) {
+        char name[64], tag[32];
+        Image base;
+        rc = split_name_tag(state.image, name, sizeof(name), tag, sizeof(tag));
+        if (rc == 0) rc = registry_find(name, tag, &base);
+        if (rc == 0) rc = run_program((char *[]){"tar", "-xzf", base.rootfs_path, "-C", merged_dir, NULL});
     }
-
-    /* Extract upper layer on top (overwrites changed files) */
-    if (file_exists(upper_tar)) {
-        if (format_buffer(cmd, sizeof(cmd),
-                          "tar -xzf %s -C %s 2>/dev/null",
-                          upper_tar, merged_dir) != 0) {
-            fprintf(stderr, "Error: command too long while extracting writable layer\n");
-            rmdir_recursive(tmp_dir);
-            return -1;
-        }
-        system(cmd);
-    }
-    if (!json_output) printf("✓\n");
-
-    /* Step 4: Compress new image */
-    if (!json_output) { printf("Compressing new image...         "); fflush(stdout); }
-
-    char new_rootfs[MAX_PATH_LEN];
-    if (format_buffer(new_rootfs, sizeof(new_rootfs), "%s/rootfs.tar.gz", tmp_dir) != 0 ||
-        format_buffer(cmd, sizeof(cmd),
-                      "tar -czf %s -C %s . 2>/dev/null",
-                      new_rootfs, merged_dir) != 0) {
-        fprintf(stderr, "Error: command too long while packaging committed image\n");
+    if (rc != 0 || run_program((char *[]){"tar", "-xzf", upper_tar, "-C", merged_dir, NULL}) != 0 ||
+        format_buffer(new_rootfs, sizeof(new_rootfs), "%s/rootfs.tar.gz", tmp_dir) != 0 ||
+        run_program((char *[]){"tar", "-czf", new_rootfs, "-C", merged_dir, ".", NULL}) != 0) {
         rmdir_recursive(tmp_dir);
         return -1;
     }
-    system(cmd);
-    if (!json_output) printf("✓\n");
 
     /* Step 5: Register in image store */
     if (!json_output) { printf("Registering in image store...    "); fflush(stdout); }
@@ -423,7 +360,7 @@ int commit_container(const char *container_id,
     rmdir_recursive(tmp_dir);
 
     /* Find the new image ID for the summary */
-    Image new_img;
+    Image new_img = {0};
     char new_id[16] = "unknown";
     if (registry_find(new_name, new_tag, &new_img) == 0) {
         strncpy(new_id, new_img.id, sizeof(new_id) - 1);

@@ -50,7 +50,7 @@
 static long checkpoint_dir_size(const char *path) {
     struct stat st;
 
-    if (!path || stat(path, &st) != 0) return 0;
+    if (!path || lstat(path, &st) != 0) return 0;
     if (S_ISREG(st.st_mode)) return st.st_size;
 
     if (S_ISDIR(st.st_mode)) {
@@ -88,7 +88,6 @@ int checkpoint_create(const char *container_id, const char *checkpoint_dir, int 
     char rootfs_archive[MAX_PATH_LEN];
     char metadata_path[MAX_PATH_LEN];
     char merge_dir[] = "/tmp/mycontainer_checkpoint_XXXXXX";
-    char export_cmd[MAX_CMD_LEN];
     JsonObject meta;
     char *json;
     int criu_ok = 0;
@@ -111,46 +110,27 @@ int checkpoint_create(const char *container_id, const char *checkpoint_dir, int 
         return -1;
     }
 
-    if (strlen(state.overlay_lower) > 0 && dir_exists(state.overlay_lower)) {
-        if (format_buffer(export_cmd, sizeof(export_cmd),
-                          "cp -a \"%s\"/. \"%s\"/ 2>/dev/null",
-                          state.overlay_lower, merge_dir) != 0) {
+    const char *layers[] = {state.overlay_lower, state.overlay_upper};
+    for (size_t i = 0; i < 2; i++) {
+        if (!dir_exists(layers[i])) continue;
+        char source[MAX_PATH_LEN];
+        if (format_buffer(source, sizeof(source), "%s/.", layers[i]) != 0 ||
+            run_program((char *[]){"cp", "-a", "--", source, merge_dir, NULL}) != 0) {
             rmdir_recursive(merge_dir);
             return -1;
         }
-        system(export_cmd);
     }
-
-    if (strlen(state.overlay_upper) > 0 && dir_exists(state.overlay_upper)) {
-        if (format_buffer(export_cmd, sizeof(export_cmd),
-                          "cp -a \"%s\"/. \"%s\"/ 2>/dev/null",
-                          state.overlay_upper, merge_dir) != 0) {
-            rmdir_recursive(merge_dir);
-            return -1;
-        }
-        system(export_cmd);
-    }
-
-    if (format_buffer(export_cmd, sizeof(export_cmd),
-                      "tar -czf \"%s\" -C \"%s\" .",
-                      rootfs_archive, merge_dir) != 0) {
-        rmdir_recursive(merge_dir);
-        return -1;
-    }
-    if (system(export_cmd) != 0) {
+    if (run_program((char *[]){"tar", "-czf", rootfs_archive, "-C", merge_dir, ".", NULL}) != 0) {
         rmdir_recursive(merge_dir);
         return -1;
     }
     rmdir_recursive(merge_dir);
 
     if (checkpoint_has_criu() && state.pid > 0) {
-        char cmd[MAX_CMD_LEN];
-        if (format_buffer(cmd, sizeof(cmd),
-                          "criu dump -t %d --images-dir \"%s\" --shell-job --leave-running >/dev/null 2>&1",
-                          state.pid, checkpoint_dir) == 0 &&
-            system(cmd) == 0) {
-            criu_ok = 1;
-        }
+        char pid[32];
+        snprintf(pid, sizeof(pid), "%d", state.pid);
+        criu_ok = run_program((char *[]){"criu", "dump", "-t", pid, "--images-dir",
+                              (char *)checkpoint_dir, "--shell-job", "--leave-running", NULL}) == 0;
     }
 
     meta.count = 0;
@@ -172,8 +152,12 @@ int checkpoint_create(const char *container_id, const char *checkpoint_dir, int 
     if (json_output) {
         printf("{\n");
         printf("  \"success\": true,\n");
-        printf("  \"container_id\": \"%s\",\n", container_id);
-        printf("  \"checkpoint_dir\": \"%s\",\n", checkpoint_dir);
+        fputs("  \"container_id\": ", stdout);
+        write_quoted(stdout, container_id);
+        puts(",");
+        fputs("  \"checkpoint_dir\": ", stdout);
+        write_quoted(stdout, checkpoint_dir);
+        puts(",");
         printf("  \"criu_dumped\": %s\n", criu_ok ? "true" : "false");
         printf("}\n");
     } else {
@@ -199,7 +183,6 @@ int checkpoint_restore(const char *checkpoint_dir, const char *new_name, int jso
     char rootfs[MAX_PATH_LEN];
     char now[32];
     char *json;
-    char cmd[MAX_CMD_LEN];
 
     if (!checkpoint_dir || !new_name) return -1;
 
@@ -233,19 +216,19 @@ int checkpoint_restore(const char *checkpoint_dir, const char *new_name, int jso
         return -1;
     }
 
-    if (file_exists(rootfs_archive)) {
-        if (format_buffer(cmd, sizeof(cmd),
-                          "tar -xzf \"%s\" -C \"%s\"",
-                          rootfs_archive, overlay_lower) != 0) {
+    if (!file_exists(rootfs_archive)) { rmdir_recursive(container_dir); return -1; }
+    {
+        if (run_program((char *[]){"tar", "-xzf", rootfs_archive, "-C", overlay_lower, NULL}) != 0) {
+            rmdir_recursive(container_dir);
             return -1;
         }
-        system(cmd);
     }
 
     get_timestamp(now, sizeof(now));
     json_set(&state, "id", container_id);
     json_set(&state, "name", new_name);
     json_set(&state, "status", "restored");
+    json_set_raw(&state, "runtime_live", "false");
     json_set_raw(&state, "pid", "0");
     json_set(&state, "rootfs", rootfs);
     json_set(&state, "created_at", now);
@@ -266,8 +249,12 @@ int checkpoint_restore(const char *checkpoint_dir, const char *new_name, int jso
     if (json_output) {
         printf("{\n");
         printf("  \"success\": true,\n");
-        printf("  \"container_id\": \"%s\",\n", container_id);
-        printf("  \"name\": \"%s\"\n", new_name);
+        fputs("  \"container_id\": ", stdout);
+        write_quoted(stdout, container_id);
+        puts(",");
+        fputs("  \"name\": ", stdout);
+        write_quoted(stdout, new_name);
+        puts("");
         printf("}\n");
     } else {
         printf("Restored container as %s (%s)\n", new_name, container_id);

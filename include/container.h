@@ -20,6 +20,7 @@
  * Returns 0 on success, -1 on error.
  */
 int run_container(int argc, char *argv[]);
+int container_create(int argc, char *argv[], char *created_id);
 
 int env_parse(int argc, char *argv[], char **envs, int *count);
 int env_apply(char **envs, int count);
