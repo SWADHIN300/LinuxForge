@@ -252,9 +252,8 @@ int volume_list(const char *container_id, int json_output) {
         result.count = 0;
         snprintf(count_str, sizeof(count_str), "%d", count);
         json_set(&result, "container_id", container_id);
-        json_set_raw(&result, "volumes", arr_str);
         json_set_raw(&result, "count", count_str);
-        json = json_stringify_pretty(&result);
+        json = json_stringify_with_raw(&result, "volumes", arr_str);
         free(arr_str);
         if (!json) return -1;
         printf("%s\n", json);

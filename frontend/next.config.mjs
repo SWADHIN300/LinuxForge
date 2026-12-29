@@ -21,6 +21,7 @@ const nextConfig = {
   },
   async rewrites() {
     return [
+      { source: '/exports/:path*', destination: `${apiOrigin}/exports/:path*` },
       {
         source: '/api/:path*',
         destination: `${apiOrigin}/api/:path*`,

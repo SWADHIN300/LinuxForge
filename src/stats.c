@@ -322,6 +322,12 @@ int stats_read_network(const char *container_id, long *rx_bytes, long *tx_bytes)
 int stats_collect(const char *container_id, ContainerStats *stats) {
     if (!container_id || !stats) return -1;
 
+    char path[MAX_PATH_LEN];
+    if (format_buffer(path, sizeof(path), "%s/%s/state.json", CONTAINERS_DIR, container_id) != 0 ||
+        !file_exists(path)) {
+        fprintf(stderr, "Container does not exist: %s\n", container_id);
+        return -1;
+    }
     memset(stats, 0, sizeof(ContainerStats));
     strncpy(stats->container_id, container_id, sizeof(stats->container_id) - 1);
     stats_read_cpu(container_id, &stats->cpu_percent);
@@ -367,7 +373,7 @@ int stats_history(const char *container_id, int minutes, int json_output) {
     char *line;
     char *cursor;
     time_t cutoff;
-    JsonArray *arr;
+    int count = 0;
 
     if (!container_id) return -1;
     if (format_buffer(path, sizeof(path), "%s/%s.db", STATS_DIR, container_id) != 0) return -1;
@@ -379,11 +385,14 @@ int stats_history(const char *container_id, int minutes, int json_output) {
     data = read_file(path);
     if (!data) return -1;
     cursor = data;
-    cutoff = time(NULL) - (minutes > 0 ? minutes * 60 : 0);
-    arr = json_array_new();
-    if (!arr) {
-        free(data);
-        return -1;
+    cutoff = time(NULL) - (minutes > 0 ? (time_t) minutes * 60 : 0);
+    if (json_output) {
+        fputs("{\"container_id\":", stdout);
+        write_quoted(stdout, container_id);
+        fputs(",\"datapoints\":[", stdout);
+    } else {
+        printf("%-22s %-8s %-12s %-12s %s\n", "TIMESTAMP", "CPU%", "MEMORY", "LIMIT", "NET");
+        printf("%-22s %-8s %-12s %-12s %s\n", "---------", "----", "------", "-----", "---");
     }
 
     while ((line = strsep_local(&cursor, "\n")) != NULL) {
@@ -393,46 +402,20 @@ int stats_history(const char *container_id, int minutes, int json_output) {
         if (json_parse(line, &obj) != 0) continue;
         ts = json_get(&obj, "timestamp");
         if (minutes > 0 && ts && atol(ts) < cutoff) continue;
-        json_array_append(arr, &obj);
-    }
-
-    if (json_output) {
-        JsonObject result;
-        char *arr_str = json_array_stringify_pretty(arr);
-        char *json;
-
-        if (!arr_str) {
-            json_array_free(arr);
-            free(data);
-            return -1;
-        }
-
-        result.count = 0;
-        json_set(&result, "container_id", container_id);
-        json_set_raw(&result, "datapoints", arr_str);
-        json = json_stringify_pretty(&result);
-        free(arr_str);
-        if (!json) {
-            json_array_free(arr);
-            free(data);
-            return -1;
-        }
-        printf("%s\n", json);
-        free(json);
-    } else {
-        printf("%-22s %-8s %-12s %-12s %s\n", "TIMESTAMP", "CPU%", "MEMORY", "LIMIT", "NET");
-        printf("%-22s %-8s %-12s %-12s %s\n", "---------", "----", "------", "-----", "---");
-        for (int i = 0; i < arr->count; i++) {
+        if (json_output) {
+            if (count++) putchar(',');
+            fputs(line, stdout);
+        } else {
             char ts_iso[32];
             char usage[16];
             char limit[16];
             char net[32];
-            const char *ts = json_get(&arr->objects[i], "timestamp");
-            const char *cpu = json_get(&arr->objects[i], "cpu_percent");
-            const char *mem = json_get(&arr->objects[i], "memory_usage");
-            const char *lim = json_get(&arr->objects[i], "memory_limit");
-            const char *rx = json_get(&arr->objects[i], "net_rx");
-            const char *tx = json_get(&arr->objects[i], "net_tx");
+            const char *ts = json_get(&obj, "timestamp");
+            const char *cpu = json_get(&obj, "cpu_percent");
+            const char *mem = json_get(&obj, "memory_usage");
+            const char *lim = json_get(&obj, "memory_limit");
+            const char *rx = json_get(&obj, "net_rx");
+            const char *tx = json_get(&obj, "net_tx");
 
             stats_format_timestamp((time_t) atol(ts ? ts : "0"), ts_iso, sizeof(ts_iso));
             format_size(atol(mem ? mem : "0"), usage, sizeof(usage));
@@ -442,8 +425,7 @@ int stats_history(const char *container_id, int minutes, int json_output) {
                    ts_iso, cpu ? cpu : "0", usage, limit, net);
         }
     }
-
-    json_array_free(arr);
+    if (json_output) puts("]}");
     free(data);
     return 0;
 }

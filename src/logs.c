@@ -65,33 +65,16 @@ static int logs_get_path(const char *container_id, char *path, size_t path_len) 
     return 0;
 }
 
-static void logs_parse_line(const char *line, char *timestamp, size_t ts_len,
-                            char *message, size_t msg_len) {
-    const char *start;
-    const char *end;
-
-    if (timestamp && ts_len > 0) timestamp[0] = '\0';
-    if (message && msg_len > 0) message[0] = '\0';
-    if (!line) return;
-
-    start = strchr(line, '[');
-    end = start ? strchr(start, ']') : NULL;
-    if (start && end && end > start + 1) {
-        size_t len = (size_t) (end - start - 1);
-        if (len >= ts_len) len = ts_len - 1;
-        memcpy(timestamp, start + 1, len);
-        timestamp[len] = '\0';
-
-        while (*(end + 1) == ' ') end++;
-        strncpy(message, end + 1, msg_len - 1);
-        message[msg_len - 1] = '\0';
-    } else {
-        get_timestamp(timestamp, ts_len);
-        strncpy(message, line, msg_len - 1);
-        message[msg_len - 1] = '\0';
+static char *logs_parse_line(char *line, char *timestamp, size_t ts_len) {
+    char *end = line[0] == '[' ? strchr(line, ']') : NULL;
+    if (end && end > line + 1 && (size_t)(end - line - 1) < ts_len) {
+        *end = '\0';
+        strcpy(timestamp, line + 1);
+        while (*++end == ' ') {}
+        return end;
     }
-
-    str_trim(message);
+    timestamp[0] = '\0';
+    return line;
 }
 
 int logs_rotate(const char *container_id) {
@@ -224,78 +207,35 @@ int logs_read(const char *container_id, int tail_lines, int json_output) {
             lines = next;
             capacity = next_capacity;
         }
-        lines[total] = strdup(line);
-        if (!lines[total]) {
-            for (int i = 0; i < total; i++) free(lines[i]);
-            free(lines);
-            free(data);
-            return -1;
-        }
-        total++;
+        lines[total++] = line;
     }
 
-    free(data);
     if (tail_lines > 0 && tail_lines < total) {
         start = total - tail_lines;
     }
 
     if (json_output) {
-        JsonArray *arr = json_array_new();
-        JsonObject result;
-        char total_str[32];
-        char *arr_str;
-        char *json;
-
-        if (!arr) {
-            for (int i = 0; i < total; i++) free(lines[i]);
-            free(lines);
-            return -1;
-        }
-
+        fputs("{\"container_id\":", stdout);
+        write_quoted(stdout, container_id);
+        printf(",\"total_lines\":%d,\"lines\":[", total);
         for (int i = start; i < total; i++) {
             char ts[64];
-            char msg[MAX_BUF];
-            JsonObject item;
-
-            logs_parse_line(lines[i], ts, sizeof(ts), msg, sizeof(msg));
-            item.count = 0;
-            json_set(&item, "timestamp", ts);
-            json_set(&item, "message", msg);
-            json_array_append(arr, &item);
+            char *msg = logs_parse_line(lines[i], ts, sizeof(ts));
+            if (i > start) putchar(',');
+            fputs("{\"timestamp\":", stdout);
+            write_quoted(stdout, ts);
+            fputs(",\"message\":", stdout);
+            write_quoted(stdout, msg);
+            putchar('}');
         }
-
-        arr_str = json_array_stringify_pretty(arr);
-        if (!arr_str) {
-            json_array_free(arr);
-            for (int i = 0; i < total; i++) free(lines[i]);
-            free(lines);
-            return -1;
-        }
-
-        result.count = 0;
-        snprintf(total_str, sizeof(total_str), "%d", total);
-        json_set(&result, "container_id", container_id);
-        json_set_raw(&result, "lines", arr_str);
-        json_set_raw(&result, "total_lines", total_str);
-        json = json_stringify_pretty(&result);
-        free(arr_str);
-        json_array_free(arr);
-
-        if (!json) {
-            for (int i = 0; i < total; i++) free(lines[i]);
-            free(lines);
-            return -1;
-        }
-
-        printf("%s\n", json);
-        free(json);
+        puts("]}");
     } else {
         for (int i = start; i < total; i++) {
             printf("%s\n", lines[i]);
         }
     }
 
-    for (int i = 0; i < total; i++) free(lines[i]);
+    free(data);
     free(lines);
     return 0;
 }

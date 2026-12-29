@@ -1,28 +1,8 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { logsApi } from '@/lib/api';
-
-const DEMO_LOGS = [
-  { ts: '14:20:01.442', level: 'INFO', msg: 'Successfully initialized NGINX master process (PID: 1)' },
-  { ts: '14:20:01.445', level: 'WARN', msg: 'Potential memory leak detected in worker process 14. Monitoring...' },
-  { ts: '14:21:05.112', level: 'ERR!', msg: 'upstream timed out (110: Connection timed out) while connecting to upstream, client: 172.18.0.1' },
-  { ts: '14:21:08.891', level: 'DONE', msg: 'Health check passed. Node web-01 reports 100% availability.' },
-  { ts: '14:22:00.001', level: 'INFO', msg: 'Received SIGUSR1 signal. Reopening log files...' },
-  { ts: '14:22:15.556', level: 'INFO', msg: 'GET /api/v4/nodes/status 200 OK — 42ms' },
-  { ts: '14:22:16.120', level: 'INFO', msg: 'POST /api/v4/telemetry/heartbeat 204 No Content — 12ms' },
-  { ts: '14:22:45.332', level: 'WARN', msg: 'High latency detected on Redis cluster. Response time: 450ms' },
-  { ts: '14:23:01.002', level: 'INFO', msg: 'Garbage collection cycle completed. Reclaimed 142MB.' },
-  { ts: '14:23:15.774', level: 'INFO', msg: 'Worker process 12 accepted connection from 172.18.0.5' },
-  { ts: '14:23:58.001', level: 'ERR!', msg: 'Failed to resolve upstream "backend-svc": no such host' },
-  { ts: '14:24:01.110', level: 'DONE', msg: 'Auto-restart triggered for worker 14. New PID: 89.' },
-];
-
-const CONTAINERS = [
-  { id: 'web-01',    lines: '1.2k', color: 'bg-[#4cd7f6]',  dot: 'bg-[#4cd7f6]' },
-  { id: 'db-01',    lines: '842',  color: 'bg-[#adc6ff]',  dot: 'bg-[#adc6ff]' },
-  { id: 'cache-01', lines: '45',   color: 'bg-[#d0bcff]', dot: 'bg-[#d0bcff]' },
-];
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import useEngineQuery from '@/lib/useEngineQuery';
+import { containersApi, logsApi } from '@/lib/api';
 
 const LEVEL_STYLE = {
   'INFO': 'text-[#acedff]',
@@ -32,44 +12,33 @@ const LEVEL_STYLE = {
 };
 
 export default function LogsPage() {
-  const [active, setActive]   = useState('web-01');
+  const sources = useEngineQuery(containersApi.list);
+  const containers = sources.data || [];
+  const [selected, setActive] = useState('');
+  const active = containers.find((c) => c.id === selected)?.id || containers[0]?.id;
+  const fetchLogs = useCallback(() => logsApi.get(active), [active]);
+  const result = useEngineQuery(active ? fetchLogs : null, 3000);
+  const logs = useMemo(() => (result.data?.lines || []).map(({ timestamp, message }) => ({
+    ts: timestamp, msg: message,
+    level: /\b(error|failed|fatal)\b/i.test(message) ? 'ERR!' : /\bwarn(ing)?\b/i.test(message) ? 'WARN' : 'INFO',
+  })), [result.data]);
+  const [hidden, setHidden] = useState(null);
   const [filter, setFilter]   = useState('');
   const [follow, setFollow]   = useState(true);
-  const [logs, setLogs]       = useState(DEMO_LOGS);
   const bottomRef             = useRef(null);
 
-  useEffect(() => {
-    // logsApi.stream returns an EventSource (SSE), not a Promise
-    let es;
-    try {
-      es = logsApi.stream?.(active);
-      if (es && typeof es.addEventListener === 'function') {
-        es.addEventListener('message', (e) => {
-          try {
-            const line = JSON.parse(e.data);
-            setLogs((prev) => [...prev.slice(-500), line]);
-          } catch { /* ignore parse errors */ }
-        });
-        es.onerror = () => es?.close();
-      } else if (es && typeof es.then === 'function') {
-        // fallback if it IS a promise (older API)
-        es.then((d) => { if (Array.isArray(d) && d.length > 0) setLogs(d); }).catch(() => {});
-        es = null; // don't close
-      }
-    } catch { /* stream not available */ }
-    return () => es?.close?.();
-  }, [active]);
 
   useEffect(() => {
     if (follow) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [logs, follow]);
 
-  const filtered = logs.filter((l) =>
+  const visible = hidden && result.data && hidden.id === active && hidden.total <= result.data.total_lines ? logs.slice(Math.max(0, hidden.total - (result.data.total_lines - logs.length))) : logs;
+  const filtered = visible.filter((l) =>
     !filter || l.msg?.toLowerCase().includes(filter.toLowerCase()) || l.level?.includes(filter.toUpperCase())
   );
 
-  const errCount  = logs.filter((l) => l.level === 'ERR!').length;
-  const warnCount = logs.filter((l) => l.level === 'WARN').length;
+  const errCount  = visible.filter((l) => l.level === 'ERR!').length;
+  const warnCount = visible.filter((l) => l.level === 'WARN').length;
 
   return (
     <div className="flex h-[calc(100vh-4rem)] -m-8 overflow-hidden">
@@ -79,7 +48,7 @@ export default function LogsPage() {
         <div className="px-5 pt-6 pb-4">
           <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8c909f] mb-3">Active Nodes</div>
           <div className="space-y-1">
-            {CONTAINERS.map((c) => (
+            {containers.map((c) => (
               <button
                 key={c.id}
                 onClick={() => setActive(c.id)}
@@ -90,23 +59,13 @@ export default function LogsPage() {
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className={`h-2 w-2 rounded-full ${c.dot} ${active === c.id ? 'animate-pulse' : ''}`} />
-                  <span className="font-mono text-sm">{c.id}</span>
+                  <span className={`h-2 w-2 rounded-full bg-[#4cd7f6] ${active === c.id ? 'animate-pulse' : ''}`} />
+                  <span className="font-mono text-sm">{c.name || c.id}</span>
                 </div>
-                <span className="text-[10px] opacity-50 font-mono">{c.lines}</span>
+                <span className="text-[10px] opacity-50 font-mono">{c.id}</span>
               </button>
             ))}
           </div>
-        </div>
-        <div className="mt-auto p-4 border-t border-[#353437] space-y-1">
-          <a href="#" className="lf-nav-item text-sm">
-            <span className="material-symbols-outlined text-[18px]">menu_book</span>
-            Documentation
-          </a>
-          <a href="#" className="lf-nav-item text-sm">
-            <span className="material-symbols-outlined text-[18px]">support_agent</span>
-            Support
-          </a>
         </div>
       </aside>
 
@@ -118,7 +77,7 @@ export default function LogsPage() {
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[#adc6ff] text-xl">terminal</span>
-              <h1 className="font-['Space_Grotesk'] font-bold text-lg tracking-tight text-[#e5e1e4]">{active}</h1>
+              <h1 className="font-['Space_Grotesk'] font-bold text-lg tracking-tight text-[#e5e1e4]">{active || 'Container logs'}</h1>
             </div>
             <div className="h-4 w-px bg-[#424754]/50" />
             {/* Follow toggle */}
@@ -135,15 +94,14 @@ export default function LogsPage() {
 
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 bg-[#353437]/40 px-3 py-1.5 rounded-lg text-xs font-medium text-[#c2c6d6] cursor-pointer hover:bg-[#353437] transition-colors">
-              <span>Last 1 hour</span>
-              <span className="material-symbols-outlined text-sm">expand_more</span>
+              <span>Latest 100 lines</span>
             </div>
             <button
-              onClick={() => setLogs([])}
+              disabled={!result.data} onClick={() => setHidden({ id: active, total: result.data.total_lines })}
               className="flex items-center gap-2 px-4 py-1.5 text-xs font-bold text-[#ffb4ab] bg-[#ffb4ab]/10 hover:bg-[#ffb4ab]/20 rounded-lg transition-all active:scale-95"
             >
               <span className="material-symbols-outlined text-sm">delete_sweep</span>
-              Clear
+              Clear view
             </button>
           </div>
         </div>
@@ -151,6 +109,9 @@ export default function LogsPage() {
         {/* Terminal canvas */}
         <div className="flex-1 overflow-y-auto p-6 font-mono text-[13px] leading-relaxed bg-[#0e0e10]">
           <div className="space-y-1">
+            {(sources.error || result.error) && <p role="alert">{sources.error || result.error}</p>}
+            {(sources.loading || result.loading) && <p>Loading logs…</p>}
+            {!sources.loading && !result.loading && !sources.error && !result.error && !filtered.length && <p>No matching log entries.</p>}
             {filtered.map((l, i) => (
               <div key={i} className="flex gap-4 group hover:bg-white/5 px-2 -mx-2 rounded transition-colors">
                 <span className="text-zinc-700 shrink-0 select-none">{l.ts || l.timestamp}</span>

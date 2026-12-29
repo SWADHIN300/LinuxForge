@@ -28,21 +28,10 @@
 
 /* Helper: extract a substring between matching braces/brackets starting at *start.
  * Returns a malloc'd string. Caller must free(). */
-static char *extract_balanced(const char *start, char open, char close) {
+static char *extract_balanced(const char *start, char open) {
     if (!start || *start != open) return NULL;
-    int depth = 0;
-    const char *p = start;
-    do {
-        if (*p == open) depth++;
-        if (*p == close) depth--;
-        p++;
-    } while (*p && depth > 0);
-    size_t len = p - start;
-    char *out = malloc(len + 1);
-    if (!out) return NULL;
-    memcpy(out, start, len);
-    out[len] = '\0';
-    return out;
+    const char *end = json_compound_end(start);
+    return end ? strndup(start, (size_t)(end - start)) : NULL;
 }
 
 /* Helper: find a JSON key in raw text and return pointer to its value */
@@ -81,7 +70,7 @@ int network_read_state(NetworkState *state) {
     /* Parse bridge section */
     const char *bridge_start = find_json_key(data, "bridge");
     if (bridge_start && *bridge_start == '{') {
-        char *bridge_str = extract_balanced(bridge_start, '{', '}');
+        char *bridge_str = extract_balanced(bridge_start, '{');
         if (bridge_str) {
             JsonObject bridge;
             json_parse(bridge_str, &bridge);
@@ -114,7 +103,7 @@ int network_read_state(NetworkState *state) {
     /* Parse connections array */
     const char *conn_start = find_json_key(data, "connections");
     if (conn_start && *conn_start == '[') {
-        char *conn_str = extract_balanced(conn_start, '[', ']');
+        char *conn_str = extract_balanced(conn_start, '[');
         if (conn_str) {
             JsonArray *conns = json_array_new();
             if (conns) {
@@ -172,68 +161,70 @@ int network_read_state(NetworkState *state) {
     return 0;
 }
 
-int network_write_state(const NetworkState *state) {
-    if (!state) return -1;
+static void write_string_field(FILE *out, const char *key, const char *value) {
+    write_quoted(out, key);
+    fputc(':', out);
+    write_quoted(out, value);
+}
 
-    mkdir_p(NETWORK_DIR);
-
-    /* Build JSON manually for better control over nested structure */
-    size_t buf_size = MAX_BUF * 8;
-    char *buf = malloc(buf_size);
-    if (!buf) return -1;
-
-    int pos = 0;
-    pos += snprintf(buf + pos, buf_size - pos,
-        "{\n"
-        "  \"bridge\": {\n"
-        "    \"name\": \"%s\",\n"
-        "    \"ip\": \"%s\",\n"
-        "    \"ipv6\": \"%s\",\n"
-        "    \"subnet\": \"%s\",\n"
-        "    \"ipv6_subnet\": \"%s\"\n"
-        "  },\n"
-        "  \"next_ip_octet\": %d,\n"
-        "  \"next_ipv6_suffix\": %d,\n"
-        "  \"connections\": [\n",
-        state->bridge_name, state->bridge_ip, state->bridge_ipv6,
-        state->subnet, state->ipv6_subnet,
-        state->next_ip_octet, state->next_ipv6_suffix);
-
+static int network_write_json(FILE *out, const NetworkState *state, int for_storage) {
+    fputs("{\"bridge\":{", out);
+    write_string_field(out, "name", state->bridge_name);
+    fputc(',', out);
+    write_string_field(out, "ip", state->bridge_ip);
+    fputc(',', out);
+    write_string_field(out, "ipv6", state->bridge_ipv6);
+    fputc(',', out);
+    write_string_field(out, "subnet", state->subnet);
+    fputc(',', out);
+    write_string_field(out, "ipv6_subnet", state->ipv6_subnet);
+    fputs("},", out);
+    if (for_storage) {
+        fprintf(out, "\"next_ip_octet\":%d,\"next_ipv6_suffix\":%d,",
+                state->next_ip_octet, state->next_ipv6_suffix);
+    }
+    fputs(for_storage ? "\"connections\":[" : "\"containers\":[", out);
     for (int i = 0; i < state->connection_count; i++) {
         const NetConnection *c = &state->connections[i];
-
-        if (i > 0) pos += snprintf(buf + pos, buf_size - pos, ",\n");
-
-        pos += snprintf(buf + pos, buf_size - pos,
-            "    {\n"
-            "      \"container_id\": \"%s\",\n"
-            "      \"container_name\": \"%s\",\n"
-            "      \"veth_host\": \"%s\",\n"
-            "      \"veth_container\": \"%s\",\n"
-            "      \"ip\": \"%s\",\n"
-            "      \"ipv6\": \"%s\",\n"
-            "      \"connected_to\": [",
-            c->container_id, c->container_name,
-            c->veth_host, c->veth_container, c->ip, c->ipv6);
-
-        for (int j = 0; j < c->connected_count; j++) {
-            if (j > 0) pos += snprintf(buf + pos, buf_size - pos, ", ");
-            pos += snprintf(buf + pos, buf_size - pos,
-                            "\"%s\"", c->connected_to[j]);
+        if (i) fputc(',', out);
+        fputc('{', out);
+        write_string_field(out, "container_id", c->container_id);
+        fputc(',', out);
+        write_string_field(out, for_storage ? "container_name" : "name", c->container_name);
+        fputc(',', out);
+        write_string_field(out, for_storage ? "veth_host" : "veth", c->veth_host);
+        if (for_storage) {
+            fputc(',', out);
+            write_string_field(out, "veth_container", c->veth_container);
         }
-
-        pos += snprintf(buf + pos, buf_size - pos,
-            "]\n"
-            "    }");
+        fputc(',', out);
+        write_string_field(out, "ip", c->ip);
+        fputc(',', out);
+        write_string_field(out, "ipv6", c->ipv6);
+        fputs(",\"connected_to\":[", out);
+        for (int j = 0; j < c->connected_count; j++) {
+            if (j) fputc(',', out);
+            write_quoted(out, c->connected_to[j]);
+        }
+        fputs("]}", out);
     }
+    fputs("]}\n", out);
+    return ferror(out) ? -1 : 0;
+}
 
-    pos += snprintf(buf + pos, buf_size - pos,
-        "\n  ]\n"
-        "}");
-
-    int result = write_file(NETWORK_STATE, buf);
-    free(buf);
-    return result;
+int network_write_state(const NetworkState *state) {
+    if (!state || mkdir_p(NETWORK_DIR) != 0) return -1;
+    char temporary[] = NETWORK_STATE ".XXXXXX";
+    int fd = mkstemp(temporary);
+    if (fd < 0) return -1;
+    FILE *out = fdopen(fd, "w");
+    if (!out) { close(fd); unlink(temporary); return -1; }
+    int rc = network_write_json(out, state, 1);
+    if (fclose(out) != 0 || rc != 0 || rename(temporary, NETWORK_STATE) != 0) {
+        unlink(temporary);
+        return -1;
+    }
+    return 0;
 }
 
 int network_find_connection(const NetworkState *state, const char *container_id) {
@@ -503,7 +494,7 @@ int network_setup_container(const char *container_id, pid_t container_pid) {
         state.connection_count++;
     }
 
-    network_write_state(&state);
+    if (network_write_state(&state) != 0) return -1;
 
     printf("\nContainer %s network configured:\n", container_id);
     printf("  IP:   %s/24\n", ip);
@@ -555,6 +546,10 @@ int network_connect(const char *source_id, const char *target_id) {
         }
     }
 
+    if (src == tgt || src->connected_count >= MAX_CONNECTED_TO || tgt->connected_count >= MAX_CONNECTED_TO) {
+        fprintf(stderr, "Cannot add connection between these endpoints\n");
+        return -1;
+    }
     /* Add to connected_to lists (bidirectional) */
     if (src->connected_count < MAX_CONNECTED_TO) {
         strncpy(src->connected_to[src->connected_count],
@@ -592,7 +587,7 @@ int network_connect(const char *source_id, const char *target_id) {
         system(cmd);
     }
 
-    network_write_state(&state);
+    if (network_write_state(&state) != 0) return -1;
 
     /* Get display names */
     const char *src_name = strlen(src->container_name) > 0
@@ -600,10 +595,10 @@ int network_connect(const char *source_id, const char *target_id) {
     const char *tgt_name = strlen(tgt->container_name) > 0
                            ? tgt->container_name : tgt->container_id;
 
-    printf("Connected %s (%s) ↔ %s (%s)\n",
+    fprintf(stderr, "Connected %s (%s) ↔ %s (%s)\n",
            src_name, src->ip, tgt_name, tgt->ip);
     if (strlen(src->ipv6) > 0 && strlen(tgt->ipv6) > 0) {
-        printf("IPv6:      %s ↔ %s\n", src->ipv6, tgt->ipv6);
+        fprintf(stderr, "IPv6:      %s ↔ %s\n", src->ipv6, tgt->ipv6);
     }
 
     return 0;
@@ -675,7 +670,7 @@ int network_disconnect(const char *source_id, const char *target_id) {
         system(cmd);
     }
 
-    network_write_state(&state);
+    if (network_write_state(&state) != 0) return -1;
 
     const char *src_name = strlen(src->container_name) > 0
                            ? src->container_name : src->container_id;
@@ -699,56 +694,7 @@ int network_list(int json_output) {
     }
 
     if (json_output) {
-        /* Serialize entire state as JSON */
-        size_t buf_size = MAX_BUF * 8;
-        char *buf = malloc(buf_size);
-        if (!buf) return -1;
-
-        int pos = 0;
-        pos += snprintf(buf + pos, buf_size - pos,
-            "{\n"
-            "  \"bridge\": {\n"
-            "    \"name\": \"%s\",\n"
-            "    \"ip\": \"%s\",\n"
-            "    \"ipv6\": \"%s\",\n"
-            "    \"subnet\": \"%s\",\n"
-            "    \"ipv6_subnet\": \"%s\"\n"
-            "  },\n"
-            "  \"containers\": [\n",
-            state.bridge_name, state.bridge_ip, state.bridge_ipv6,
-            state.subnet, state.ipv6_subnet);
-
-        for (int i = 0; i < state.connection_count; i++) {
-            const NetConnection *c = &state.connections[i];
-            if (i > 0) pos += snprintf(buf + pos, buf_size - pos, ",\n");
-
-            pos += snprintf(buf + pos, buf_size - pos,
-                "    {\n"
-                "      \"container_id\": \"%s\",\n"
-                "      \"name\": \"%s\",\n"
-                "      \"ip\": \"%s\",\n"
-                "      \"ipv6\": \"%s\",\n"
-                "      \"veth\": \"%s\",\n"
-                "      \"connected_to\": [",
-                c->container_id, c->container_name, c->ip, c->ipv6, c->veth_host);
-
-            for (int j = 0; j < c->connected_count; j++) {
-                if (j > 0) pos += snprintf(buf + pos, buf_size - pos, ", ");
-                pos += snprintf(buf + pos, buf_size - pos,
-                                "\"%s\"", c->connected_to[j]);
-            }
-
-            pos += snprintf(buf + pos, buf_size - pos,
-                "]\n"
-                "    }");
-        }
-
-        pos += snprintf(buf + pos, buf_size - pos,
-            "\n  ]\n"
-            "}");
-
-        printf("%s\n", buf);
-        free(buf);
+        return network_write_json(stdout, &state, 0);
     } else {
         printf("Bridge: %s (%s)\n", state.bridge_name, state.bridge_ip);
         printf("Subnet: %s\n\n", state.subnet);
@@ -913,7 +859,7 @@ int network_cleanup(const char *container_id) {
     /* Note: We don't release the IP back to the pool to avoid conflicts.
      * IPs are only recycled on full network destroy. */
 
-    network_write_state(&state);
+    if (network_write_state(&state) != 0) return -1;
 
     printf("Cleaned up network for container %s\n", container_id);
     return 0;

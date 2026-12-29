@@ -17,8 +17,8 @@ async function request(url, options = {}) {
   }
 
   const res = await fetch(apiUrl(url), {
-    headers,
     ...options,
+    headers,
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
@@ -44,10 +44,6 @@ export const containersApi = {
 export const logsApi = {
   get: (id, tail = 100) => api.get(`/logs/${id}?tail=${tail}`),
   clear: (id) => api.delete(`/logs/${id}`),
-  stream: (id) => {
-    if (typeof window === 'undefined') return null;
-    return new EventSource(apiUrl(`/logs/${id}/stream`));
-  },
 };
 
 /* ── stats ── */
@@ -55,10 +51,6 @@ export const statsApi = {
   current: (id) => api.get(`/stats/${id}`),
   history: (id, mins = 60) => api.get(`/stats/${id}?history=${mins}`),
   all: () => api.get('/stats'),
-  stream: (id) => {
-    if (typeof window === 'undefined') return null;
-    return new EventSource(apiUrl(`/stats/${id}/stream`));
-  },
 };
 
 /* ── health ── */
@@ -115,10 +107,11 @@ export const registryApi = {
 
 /* ── network ── */
 export const networkApi = {
-  topology: () => api.get('/export').catch(() => ({ nodes: [], edges: [] })),
+  topology: () => api.get('/network'),
 };
 
 /* ── commit ── */
 export const commitApi = {
-  list: () => api.get('/logs'),
+  list: () => api.get('/commit'),
+  create: (payload) => api.post('/commit', payload),
 };

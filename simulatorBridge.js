@@ -14,7 +14,7 @@ const path = require('path');
 const PROJECT_DIR = __dirname;
 const LINUX_BINARY_NAME = process.env.MYCONTAINER_BINARY ||
     (fs.existsSync(path.join(PROJECT_DIR, 'mycontainer_linux')) ? 'mycontainer_linux' : 'mycontainer');
-const BINARY = path.join(PROJECT_DIR, LINUX_BINARY_NAME);
+const BINARY = path.resolve(PROJECT_DIR, LINUX_BINARY_NAME);
 const IS_WINDOWS = process.platform === 'win32';
 const SOCKET_PATH = process.env.MYCONTAINER_SOCKET || '/tmp/mycontainer.sock';
 
@@ -27,10 +27,6 @@ function toWslPath(targetPath) {
     }
 
     return `/mnt/${driveMatch[1].toLowerCase()}${driveMatch[2]}`;
-}
-
-function shellEscape(arg) {
-    return `'${String(arg).replace(/'/g, `'\\''`)}'`;
 }
 
 function splitArgs(args) {
@@ -46,8 +42,10 @@ function splitArgs(args) {
     let current = '';
     let quote = null;
     let escaping = false;
+    let started = false;
 
     for (const ch of args) {
+        if (!/\s/.test(ch) || escaping || quote !== null) started = true;
         if (escaping) {
             current += ch;
             escaping = false;
@@ -71,9 +69,10 @@ function splitArgs(args) {
         }
 
         if (/\s/.test(ch) && quote === null) {
-            if (current) {
+            if (started) {
                 tokens.push(current);
                 current = '';
+                started = false;
             }
             continue;
         }
@@ -85,7 +84,7 @@ function splitArgs(args) {
         throw new Error('Unable to parse command arguments');
     }
 
-    if (current) {
+    if (started) {
         tokens.push(current);
     }
 
@@ -98,6 +97,7 @@ function normalizePathArg(targetPath) {
     }
 
     if (IS_WINDOWS) {
+        if (targetPath.startsWith('/')) return targetPath;
         if (path.isAbsolute(targetPath)) {
             return toWslPath(targetPath);
         }
@@ -116,34 +116,12 @@ function executeDirect(argv) {
             windowsHide: true,
         };
 
-        if (IS_WINDOWS) {
-            const linuxProjectDir = toWslPath(PROJECT_DIR);
-            const command = [
-                `cd ${shellEscape(linuxProjectDir)}`,
-                `./${LINUX_BINARY_NAME} ${argv.map(shellEscape).join(' ')}`
-            ].join(' && ');
-
-            execFile('wsl', ['bash', '-lc', command], options, (err, stdout, stderr) => {
-                if (err) {
-                    return reject({
-                        error: err.message,
-                        stderr: stderr.trim(),
-                        code: err.code,
-                        hint: 'Run this bridge with a working WSL installation because mycontainer is a Linux binary.',
-                    });
-                }
-                resolve(stdout.trim());
-            });
-            return;
-        }
-
-        execFile(BINARY, argv, options, (err, stdout, stderr) => {
+        const binary = LINUX_BINARY_NAME.startsWith('/') ? LINUX_BINARY_NAME : toWslPath(BINARY);
+        const args = IS_WINDOWS ? ['--cd', toWslPath(PROJECT_DIR), '--exec', binary, ...argv] : argv;
+        execFile(IS_WINDOWS ? 'wsl' : BINARY, args, options, (err, stdout, stderr) => {
             if (err) {
-                return reject({
-                    error: err.message,
-                    stderr: stderr.trim(),
-                    code: err.code,
-                });
+                const message = stderr.trim() || (IS_WINDOWS && stdout.trim()) || 'Simulator command failed';
+                return reject(Object.assign(new Error(message), { code: err.code, stderr: stderr.trim() }));
             }
             resolve(stdout.trim());
         });
@@ -155,12 +133,7 @@ function shouldUseSocket() {
 }
 
 function shouldFallbackToDirect(err) {
-    return Boolean(err) && (
-        err.code === 'ENOENT' ||
-        err.code === 'ECONNREFUSED' ||
-        err.code === 'EPIPE' ||
-        err.code === 'socket_unavailable'
-    );
+    return err?.beforeConnect && ['ENOENT', 'ECONNREFUSED'].includes(err.code);
 }
 
 function executeViaSocket(argv) {
@@ -168,6 +141,7 @@ function executeViaSocket(argv) {
         const client = net.createConnection(SOCKET_PATH);
         let buffer = '';
         let settled = false;
+        let connected = false;
 
         const fail = (err) => {
             if (settled) return;
@@ -177,8 +151,10 @@ function executeViaSocket(argv) {
         };
 
         client.setEncoding('utf8');
+        client.setTimeout(30000, () => fail(new Error('Simulator socket timed out')));
 
         client.on('connect', () => {
+            connected = true;
             client.write(`${JSON.stringify({ argv })}\n`);
         });
 
@@ -199,35 +175,18 @@ function executeViaSocket(argv) {
                 if (message.ok) {
                     resolve((message.stdout || '').trim());
                 } else {
-                    reject({
-                        error: message.error || 'Socket bridge request failed',
-                        stderr: (message.stderr || '').trim(),
-                        code: message.code || 1,
-                    });
+                    const stderr = (message.stderr || '').trim();
+                    reject(Object.assign(new Error(stderr || message.error || 'Socket bridge request failed'), {
+                        stderr, code: message.code || 1,
+                    }));
                 }
             } catch (err) {
-                fail({
-                    error: err.message,
-                    code: 'socket_unavailable',
-                });
+                fail(err);
             }
         });
 
-        client.on('error', (err) => {
-            fail({
-                error: err.message,
-                code: err.code || 'socket_unavailable',
-            });
-        });
-
-        client.on('end', () => {
-            if (!settled) {
-                fail({
-                    error: 'Socket bridge closed without a response',
-                    code: 'socket_unavailable',
-                });
-            }
-        });
+        client.on('error', (err) => fail(Object.assign(err, { beforeConnect: !connected })));
+        client.on('end', () => fail(new Error('Simulator socket closed without a response')));
     });
 }
 

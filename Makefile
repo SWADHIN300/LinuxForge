@@ -18,7 +18,7 @@ SMOKE_CHECKPOINT_DIR = checkpoints/test-smoke
 
 all: $(TARGET)
 
-$(TARGET): $(SRCS)
+$(TARGET): $(SRCS) $(wildcard include/*.h)
 	$(CC) $(CFLAGS) -o $(TARGET) $(SRCS) $(LIBS)
 
 clean:
@@ -75,7 +75,10 @@ test-registry: $(TARGET)
 test-commit: $(TARGET)
 	./$(TARGET) commit ls --json
 
-test-all: test-registry test-commit test-logs test-stats test-health test-stack test-dns test-checkpoint
+test-json: $(TARGET)
+	python3 ./test_json.py
+
+test-all: test-json test-registry test-commit test-logs test-stats test-health test-stack test-dns test-network test-checkpoint
 
 demo-run: $(TARGET)
 	./$(TARGET) run --name=demo-01 /bin/sh
@@ -93,5 +96,5 @@ demo-full: $(TARGET)
 	rm -rf /tmp/demo_rootfs /tmp/demo_rootfs.tar.gz
 
 .PHONY: all clean clean-all test-smoke-setup test-logs test-stats test-health test-stack \
-        test-dns test-network test-checkpoint test-registry test-commit test-all \
+        test-dns test-network test-checkpoint test-registry test-commit test-json test-all \
         demo-run demo-full

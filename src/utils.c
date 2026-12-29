@@ -66,6 +66,7 @@
  */
 
 #define _GNU_SOURCE
+#include <sys/wait.h>
 #include "../include/utils.h"
 #include <ctype.h>
 #include <fcntl.h>
@@ -78,22 +79,39 @@
  * FILE I/O
  * ================================================================ */
 
+int run_program(char *const argv[]) {
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        if (!freopen("/dev/null", "w", stdout)) _exit(126);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    int status;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) return -1;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
+}
+
 char *read_file(const char *path) {
     FILE *fp = fopen(path, "r");
     if (!fp) return NULL;
 
-    fseek(fp, 0, SEEK_END);
-    long size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
+    char *buf = NULL;
+    size_t size = 0;
+    FILE *out = open_memstream(&buf, &size);
+    if (!out) { fclose(fp); return NULL; }
 
-    if (size < 0) { fclose(fp); return NULL; }
-
-    char *buf = malloc(size + 1);
-    if (!buf) { fclose(fp); return NULL; }
-
-    size_t read = fread(buf, 1, size, fp);
-    buf[read] = '\0';
+    char chunk[8192];
+    size_t count;
+    while ((count = fread(chunk, 1, sizeof(chunk), fp)) > 0) {
+        if (fwrite(chunk, 1, count, out) != count) break;
+    }
+    int failed = ferror(fp) || ferror(out);
+    if (fclose(out) != 0) failed = 1;
     fclose(fp);
+    if (failed) { free(buf); return NULL; }
     return buf;
 }
 
@@ -103,9 +121,9 @@ int write_file(const char *path, const char *content) {
         fprintf(stderr, "Error: cannot write to %s: %s\n", path, strerror(errno));
         return -1;
     }
-    fputs(content, fp);
-    fclose(fp);
-    return 0;
+    int failed = fputs(content, fp) == EOF;
+    if (fclose(fp) != 0) failed = 1;
+    return failed ? -1 : 0;
 }
 
 int append_file(const char *path, const char *content) {
@@ -114,9 +132,9 @@ int append_file(const char *path, const char *content) {
         fprintf(stderr, "Error: cannot append to %s: %s\n", path, strerror(errno));
         return -1;
     }
-    fputs(content, fp);
-    fclose(fp);
-    return 0;
+    int failed = fputs(content, fp) == EOF;
+    if (fclose(fp) != 0) failed = 1;
+    return failed ? -1 : 0;
 }
 
 int file_exists(const char *path) {
@@ -255,7 +273,7 @@ int rmdir_recursive(const char *path) {
         return -1;
     }
 
-    if (stat(path, &st) != 0) {
+    if (lstat(path, &st) != 0) {
         return (errno == ENOENT) ? 0 : -1;
     }
 
@@ -333,6 +351,9 @@ static const char *parse_json_string(const char *p, char *out, size_t out_len) {
                 case '\\': if (i < out_len - 1) out[i++] = '\\'; break;
                 case 'n':  if (i < out_len - 1) out[i++] = '\n'; break;
                 case 't':  if (i < out_len - 1) out[i++] = '\t'; break;
+                case 'r':  if (i < out_len - 1) out[i++] = '\r'; break;
+                case 'f':  if (i < out_len - 1) out[i++] = '\f'; break;
+                case 'b':  if (i < out_len - 1) out[i++] = '\b'; break;
                 case '/':  if (i < out_len - 1) out[i++] = '/';  break;
                 default:   if (i < out_len - 1) out[i++] = *p;   break;
             }
@@ -342,46 +363,39 @@ static const char *parse_json_string(const char *p, char *out, size_t out_len) {
         p++;
     }
     out[i] = '\0';
-    if (*p == '"') p++;
-    return p;
+    return *p == '"' ? p + 1 : NULL;
 }
 
-static int append_json_escaped(char *buf, size_t buf_size, int *pos, const char *value) {
-    if (!buf || !pos || !value) return -1;
-
-    for (const unsigned char *p = (const unsigned char *) value; *p; p++) {
-        const char *escape = NULL;
-        char literal[7];
-
+void write_quoted(FILE *out, const char *value) {
+    fputc('"', out);
+    for (const unsigned char *p = (const unsigned char *)value; *p; ++p) {
         switch (*p) {
-            case '"':  escape = "\\\""; break;
-            case '\\': escape = "\\\\"; break;
-            case '\n': escape = "\\n"; break;
-            case '\r': escape = "\\r"; break;
-            case '\t': escape = "\\t"; break;
-            case '\b': escape = "\\b"; break;
-            case '\f': escape = "\\f"; break;
+            case '"':  fputs("\\\"", out); break;
+            case '\\': fputs("\\\\", out); break;
+            case '\n': fputs("\\n", out); break;
+            case '\r': fputs("\\r", out); break;
+            case '\t': fputs("\\t", out); break;
+            case '\b': fputs("\\b", out); break;
+            case '\f': fputs("\\f", out); break;
             default:
-                if (*p < 0x20) {
-                    snprintf(literal, sizeof(literal), "\\u%04x", *p);
-                    escape = literal;
-                }
-                break;
-        }
-
-        if (escape) {
-            int written = snprintf(buf + *pos, buf_size - *pos, "%s", escape);
-            if (written < 0 || (size_t) written >= buf_size - *pos) return -1;
-            *pos += written;
-        } else {
-            if ((size_t) *pos + 1 >= buf_size) return -1;
-            buf[*pos] = (char) *p;
-            (*pos)++;
-            buf[*pos] = '\0';
+                if (*p < 0x20) fprintf(out, "\\u%04x", *p);
+                else fputc(*p, out);
         }
     }
+    fputc('"', out);
+}
 
-    return 0;
+/* Skip a nested JSON object or array, ignoring delimiters inside strings. */
+const char *json_compound_end(const char *p) {
+    char open = *p, close = open == '{' ? '}' : ']';
+    int depth = 0, quoted = 0;
+    for (; *p; ++p) {
+        if (quoted && *p == '\\' && p[1]) ++p;
+        else if (*p == '"') quoted = !quoted;
+        else if (!quoted && *p == open) ++depth;
+        else if (!quoted && *p == close && --depth == 0) return p + 1;
+    }
+    return NULL;
 }
 
 /* Parse a JSON value — could be string, number, boolean, null, or array.
@@ -394,32 +408,12 @@ static const char *parse_json_value(const char *p, char *out, size_t out_len) {
         return parse_json_string(p, out, out_len);
     }
 
-    /* Array — capture entire array as string */
-    if (*p == '[') {
-        size_t i = 0;
-        int depth = 0;
-        do {
-            if (*p == '[') depth++;
-            if (*p == ']') depth--;
-            if (i < out_len - 1) out[i++] = *p;
-            p++;
-        } while (*p && depth > 0);
-        out[i] = '\0';
-        return p;
-    }
-
-    /* Nested object — capture entire object as string */
-    if (*p == '{') {
-        size_t i = 0;
-        int depth = 0;
-        do {
-            if (*p == '{') depth++;
-            if (*p == '}') depth--;
-            if (i < out_len - 1) out[i++] = *p;
-            p++;
-        } while (*p && depth > 0);
-        out[i] = '\0';
-        return p;
+    if (*p == '[' || *p == '{') {
+        const char *end = json_compound_end(p);
+        if (!end || (size_t)(end - p) >= out_len) return NULL;
+        memcpy(out, p, end - p);
+        out[end - p] = '\0';
+        return end;
     }
 
     /* Number, boolean, null */
@@ -447,7 +441,7 @@ int json_parse(const char *json_str, JsonObject *obj) {
         if (*p == ',') { p++; continue; }
 
         /* Parse key */
-        if (obj->count >= MAX_JSON_KEYS) break;
+        if (obj->count >= MAX_JSON_KEYS) return -1;
         JsonPair *pair = &obj->pairs[obj->count];
         memset(pair, 0, sizeof(JsonPair));
 
@@ -471,7 +465,7 @@ int json_parse(const char *json_str, JsonObject *obj) {
         obj->count++;
         p = skip_ws(p);
     }
-    return 0;
+    return *p == '}' ? 0 : -1;
 }
 
 const char *json_get(const JsonObject *obj, const char *key) {
@@ -518,75 +512,53 @@ void json_set_raw(JsonObject *obj, const char *key, const char *value) {
     json_set_internal(obj, key, value, 0); /* unquoted */
 }
 
-char *json_stringify(const JsonObject *obj) {
-    if (!obj) return NULL;
-
-    char *buf = malloc(MAX_BUF * 4);
-    if (!buf) return NULL;
-
-    int pos = 0;
-    pos += snprintf(buf + pos, MAX_BUF * 4 - pos, "{");
-
-    for (int i = 0; i < obj->count; i++) {
-        if (i > 0) pos += snprintf(buf + pos, MAX_BUF * 4 - pos, ",");
-
-        const char *v = obj->pairs[i].value;
-        int quote = obj->pairs[i].is_string;
-
-        if (quote) {
-            pos += snprintf(buf + pos, MAX_BUF * 4 - pos,
-                            "\"%s\":\"", obj->pairs[i].key);
-            if (pos < 0 || pos >= MAX_BUF * 4 ||
-                append_json_escaped(buf, MAX_BUF * 4, &pos, v) != 0) {
-                free(buf);
-                return NULL;
-            }
-            pos += snprintf(buf + pos, MAX_BUF * 4 - pos, "\"");
-        } else {
-            pos += snprintf(buf + pos, MAX_BUF * 4 - pos,
-                            "\"%s\":%s", obj->pairs[i].key, v);
-        }
+static void write_object(FILE *out, const JsonObject *obj, int pretty,
+                         const char *extra_key, const char *extra_json) {
+    fputc('{', out);
+    int count = obj->count + (extra_key != NULL);
+    for (int i = 0; i < count; ++i) {
+        if (i) fputc(',', out);
+        if (pretty) fputs("\n  ", out);
+        const JsonPair *pair = i < obj->count ? &obj->pairs[i] : NULL;
+        write_quoted(out, pair ? pair->key : extra_key);
+        fputs(pretty ? ": " : ":", out);
+        if (pair && pair->is_string) write_quoted(out, pair->value);
+        else fputs(pair ? pair->value : extra_json, out);
     }
+    if (pretty && count) fputc('\n', out);
+    fputc('}', out);
+}
 
-    pos += snprintf(buf + pos, MAX_BUF * 4 - pos, "}");
-    return buf;
+static char *finish_json(FILE *out, char **buffer) {
+    int failed = ferror(out);
+    if (fclose(out) != 0 || failed) {
+        free(*buffer);
+        return NULL;
+    }
+    return *buffer;
+}
+
+static char *render_object(const JsonObject *obj, int pretty,
+                           const char *key, const char *raw) {
+    char *buffer = NULL;
+    size_t size = 0;
+    if (!obj || (key && !raw)) return NULL;
+    FILE *out = open_memstream(&buffer, &size);
+    if (!out) return NULL;
+    write_object(out, obj, pretty, key, raw);
+    return finish_json(out, &buffer);
+}
+
+char *json_stringify(const JsonObject *obj) {
+    return render_object(obj, 0, NULL, NULL);
 }
 
 char *json_stringify_pretty(const JsonObject *obj) {
-    if (!obj) return NULL;
+    return render_object(obj, 1, NULL, NULL);
+}
 
-    char *buf = malloc(MAX_BUF * 4);
-    if (!buf) return NULL;
-
-    int pos = 0;
-    pos += snprintf(buf + pos, MAX_BUF * 4 - pos, "{\n");
-
-    for (int i = 0; i < obj->count; i++) {
-        const char *v = obj->pairs[i].value;
-        int quote = obj->pairs[i].is_string;
-
-        if (quote) {
-            pos += snprintf(buf + pos, MAX_BUF * 4 - pos,
-                            "  \"%s\": \"", obj->pairs[i].key);
-            if (pos < 0 || pos >= MAX_BUF * 4 ||
-                append_json_escaped(buf, MAX_BUF * 4, &pos, v) != 0) {
-                free(buf);
-                return NULL;
-            }
-            pos += snprintf(buf + pos, MAX_BUF * 4 - pos, "\"");
-        } else {
-            pos += snprintf(buf + pos, MAX_BUF * 4 - pos,
-                            "  \"%s\": %s", obj->pairs[i].key, v);
-        }
-
-        if (i < obj->count - 1)
-            pos += snprintf(buf + pos, MAX_BUF * 4 - pos, ",\n");
-        else
-            pos += snprintf(buf + pos, MAX_BUF * 4 - pos, "\n");
-    }
-
-    pos += snprintf(buf + pos, MAX_BUF * 4 - pos, "}");
-    return buf;
+char *json_stringify_with_raw(const JsonObject *obj, const char *key, const char *raw) {
+    return render_object(obj, 1, key, raw);
 }
 
 void json_free(JsonObject *obj) {
@@ -635,13 +607,8 @@ int json_parse_array(const char *json_str, JsonArray *arr) {
         if (*p == '{') {
             /* Find the end of this object */
             const char *start = p;
-            int depth = 0;
-            const char *end = p;
-            do {
-                if (*end == '{') depth++;
-                if (*end == '}') depth--;
-                end++;
-            } while (*end && depth > 0);
+            const char *end = json_compound_end(p);
+            if (!end) return -1;
 
             /* Extract the object substring */
             size_t len = end - start;
@@ -651,7 +618,10 @@ int json_parse_array(const char *json_str, JsonArray *arr) {
             obj_str[len] = '\0';
 
             if (arr->count < arr->capacity) {
-                json_parse(obj_str, &arr->objects[arr->count]);
+                if (json_parse(obj_str, &arr->objects[arr->count]) != 0) {
+                    free(obj_str);
+                    return -1;
+                }
                 arr->count++;
             }
 
@@ -716,107 +686,44 @@ void json_array_remove(JsonArray *arr, int index) {
     arr->count--;
 }
 
-char *json_array_stringify(const JsonArray *arr) {
+static char *render_array(const JsonArray *arr, int pretty) {
+    char *buffer = NULL;
+    size_t size = 0;
     if (!arr || !arr->objects) return NULL;
-
-    /* Estimate needed size */
-    size_t buf_size = MAX_BUF * 8;
-    char *buf = malloc(buf_size);
-    if (!buf) return NULL;
-
-    int pos = 0;
-    pos += snprintf(buf + pos, buf_size - pos, "[");
-
-    for (int i = 0; i < arr->count; i++) {
-        if (i > 0) pos += snprintf(buf + pos, buf_size - pos, ",");
-        char *obj_str = json_stringify(&arr->objects[i]);
-        if (obj_str) {
-            pos += snprintf(buf + pos, buf_size - pos, "%s", obj_str);
-            free(obj_str);
-        }
+    FILE *out = open_memstream(&buffer, &size);
+    if (!out) return NULL;
+    fputc('[', out);
+    for (int i = 0; i < arr->count; ++i) {
+        if (i) fputc(',', out);
+        if (pretty) fputc('\n', out);
+        write_object(out, &arr->objects[i], pretty, NULL, NULL);
     }
+    if (pretty && arr->count) fputc('\n', out);
+    fputc(']', out);
+    return finish_json(out, &buffer);
+}
 
-    pos += snprintf(buf + pos, buf_size - pos, "]");
-    return buf;
+char *json_array_stringify(const JsonArray *arr) {
+    return render_array(arr, 0);
 }
 
 char *json_array_stringify_pretty(const JsonArray *arr) {
-    if (!arr || !arr->objects) return NULL;
-
-    size_t buf_size = MAX_BUF * 16;
-    char *buf = malloc(buf_size);
-    if (!buf) return NULL;
-
-    int pos = 0;
-    pos += snprintf(buf + pos, buf_size - pos, "[\n");
-
-    for (int i = 0; i < arr->count; i++) {
-        if (i > 0) pos += snprintf(buf + pos, buf_size - pos, ",\n");
-
-        /* Indent the object */
-        pos += snprintf(buf + pos, buf_size - pos, "  {\n");
-        const JsonObject *obj = &arr->objects[i];
-        for (int j = 0; j < obj->count; j++) {
-            const char *v = obj->pairs[j].value;
-            int quote = obj->pairs[j].is_string;
-
-            if (quote) {
-                pos += snprintf(buf + pos, buf_size - pos,
-                                "    \"%s\": \"", obj->pairs[j].key);
-                if (pos < 0 || (size_t) pos >= buf_size ||
-                    append_json_escaped(buf, buf_size, &pos, v) != 0) {
-                    free(buf);
-                    return NULL;
-                }
-                pos += snprintf(buf + pos, buf_size - pos, "\"");
-            } else {
-                pos += snprintf(buf + pos, buf_size - pos,
-                                "    \"%s\": %s", obj->pairs[j].key, v);
-            }
-
-            if (j < obj->count - 1)
-                pos += snprintf(buf + pos, buf_size - pos, ",\n");
-            else
-                pos += snprintf(buf + pos, buf_size - pos, "\n");
-        }
-        pos += snprintf(buf + pos, buf_size - pos, "  }");
-    }
-
-    pos += snprintf(buf + pos, buf_size - pos, "\n]");
-    return buf;
+    return render_array(arr, 1);
 }
 
 char *json_string_array_from_list(char *values[], int count) {
-    size_t buf_size;
-    char *buf;
-    int pos = 0;
-
-    if (count < 0) return NULL;
-
-    buf_size = (size_t) (MAX_BUF * 4);
-    buf = malloc(buf_size);
-    if (!buf) return NULL;
-
-    pos += snprintf(buf + pos, buf_size - pos, "[");
-
-    for (int i = 0; i < count; i++) {
-        const char *value = values[i] ? values[i] : "";
-
-        if (i > 0) {
-            pos += snprintf(buf + pos, buf_size - pos, ", ");
-        }
-
-        pos += snprintf(buf + pos, buf_size - pos, "\"");
-        if (pos < 0 || (size_t) pos >= buf_size ||
-            append_json_escaped(buf, buf_size, &pos, value) != 0) {
-            free(buf);
-            return NULL;
-        }
-        pos += snprintf(buf + pos, buf_size - pos, "\"");
+    char *buffer = NULL;
+    size_t size = 0;
+    if (count < 0 || (count && !values)) return NULL;
+    FILE *out = open_memstream(&buffer, &size);
+    if (!out) return NULL;
+    fputc('[', out);
+    for (int i = 0; i < count; ++i) {
+        if (i) fputc(',', out);
+        write_quoted(out, values[i] ? values[i] : "");
     }
-
-    pos += snprintf(buf + pos, buf_size - pos, "]");
-    return buf;
+    fputc(']', out);
+    return finish_json(out, &buffer);
 }
 
 /* ================================================================

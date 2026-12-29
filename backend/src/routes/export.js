@@ -2,12 +2,11 @@ const fs = require('fs');
 const path = require('path');
 
 const express = require('express');
-const multer = require('multer');
+const importUpload = require('../lib/importUpload');
 
 const { ensureDir } = require('../lib/data');
 const {
     EXPORTS_DIR,
-    UPLOADS_DIR,
     asyncHandler,
     ensureExtension,
     requireString,
@@ -17,9 +16,7 @@ const {
 } = require('../lib/http');
 
 ensureDir(EXPORTS_DIR);
-ensureDir(UPLOADS_DIR);
 
-const upload = multer({ dest: UPLOADS_DIR });
 const router = express.Router();
 
 router.get('/files', asyncHandler(async (_req, res) => {
@@ -57,15 +54,6 @@ router.post('/images/import', asyncHandler(async (req, res) => {
     res.status(201).json(await run(['import', toSimulatorPath(tarPath), image, '--json']));
 }));
 
-router.post('/images/import-upload', upload.single('archive'), asyncHandler(async (req, res) => {
-    if (!req.file) {
-        const err = new Error('archive is required');
-        err.status = 400;
-        throw err;
-    }
-
-    const image = requireString(req.body && req.body.image, 'image');
-    res.status(201).json(await run(['import', toSimulatorPath(req.file.path), image, '--json']));
-}));
+router.post('/images/import-upload', ...importUpload);
 
 module.exports = router;

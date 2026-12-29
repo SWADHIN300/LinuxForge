@@ -26,10 +26,9 @@ export default function StacksPage() {
   const [error, setError] = useState('');
 
   const loadStacks = async () => {
-    setLoading(true);
-    setError('');
     try {
       const list = await stacksApi.list();
+      setError('');
       const items = Array.isArray(list) ? list : [];
       const detailed = await Promise.all(items.map(async (stack) => {
         try {
@@ -55,7 +54,9 @@ export default function StacksPage() {
   };
 
   useEffect(() => {
-    loadStacks();
+    let active = true;
+    Promise.resolve().then(() => { if (active) loadStacks(); });
+    return () => { active = false; };
   }, []);
 
   const runningCount = useMemo(() => stacks.filter((stack) => stack.status === 'running').length, [stacks]);

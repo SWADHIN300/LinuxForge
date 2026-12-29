@@ -49,6 +49,7 @@
 #include "../include/health.h"
 #include "../include/container.h"
 #include "../include/logs.h"
+#include <sys/wait.h>
 static int health_get_history_path(const char *container_id, char *path, size_t path_len) {
     if (format_buffer(path, path_len, "%s/%s/health_history.jsonl",
                       CONTAINERS_DIR, container_id) != 0) {
@@ -85,32 +86,6 @@ static int health_read_config_with_options(const char *container_id, JsonObject 
 
 static int health_read_config(const char *container_id, JsonObject *state, JsonObject *health) {
     return health_read_config_with_options(container_id, state, health, 0);
-}
-
-static char *health_shell_escape(const char *value) {
-    size_t len = 0;
-    char *out;
-    size_t pos = 0;
-
-    if (!value) return strdup("");
-
-    for (const char *p = value; *p; p++) {
-        len += (*p == '\'') ? 4 : 1;
-    }
-
-    out = malloc(len + 1);
-    if (!out) return NULL;
-
-    for (const char *p = value; *p; p++) {
-        if (*p == '\'') {
-            memcpy(out + pos, "'\\''", 4);
-            pos += 4;
-        } else {
-            out[pos++] = *p;
-        }
-    }
-    out[pos] = '\0';
-    return out;
 }
 
 static char *health_history_json(const char *container_id) {
@@ -227,73 +202,55 @@ int health_run_check(const char *container_id) {
     JsonObject state;
     JsonObject health;
     const char *command;
-    char cmd[MAX_CMD_LEN];
-    char *escaped_command = NULL;
     if (health_read_config(container_id, &state, &health) != 0) return -1;
-
     command = json_get(&health, "command");
-    if (!command || strlen(command) == 0) {
-        fprintf(stderr, "Error: no health check command configured for %s\n", container_id);
-        return -1;
+    if (!command || !*command) return HEALTH_SKIPPED;
+
+    const char *pid = json_get(&state, "pid");
+    char ns_path[64];
+    struct stat target_ns, host_ns;
+    if (!pid || strspn(pid, "0123456789") != strlen(pid) || atoi(pid) <= 0 ||
+        format_buffer(ns_path, sizeof(ns_path), "/proc/%s/ns/mnt", pid) != 0 ||
+        stat(ns_path, &target_ns) != 0 || stat("/proc/self/ns/mnt", &host_ns) != 0 ||
+        (target_ns.st_dev == host_ns.st_dev && target_ns.st_ino == host_ns.st_ino)) {
+        return HEALTH_SKIPPED;
     }
 
-#ifdef _WIN32
-    if (format_buffer(cmd, sizeof(cmd), "cmd /C %s >NUL 2>&1", command) != 0) {
-        return -1;
+    const char *timeout = json_get(&health, "timeout");
+    pid_t child = fork();
+    if (child < 0) return -1;
+    if (child == 0) {
+        char *args[20];
+        int n = 0;
+        if (timeout && atoi(timeout) > 0) {
+            args[n++] = "timeout";
+            args[n++] = (char *)timeout;
+        }
+        args[n++] = "nsenter";
+        args[n++] = "--target";
+        args[n++] = (char *)pid;
+        args[n++] = "--mount";
+        args[n++] = "--uts";
+        args[n++] = "--ipc";
+        args[n++] = "--net";
+        args[n++] = "--pid";
+        args[n++] = "--root";
+        args[n++] = "--wd";
+        args[n++] = "--";
+        args[n++] = "/bin/sh";
+        args[n++] = "-lc";
+        args[n++] = (char *)command;
+        args[n] = NULL;
+        if (!freopen("/dev/null", "w", stdout) || !freopen("/dev/null", "w", stderr)) _exit(127);
+        execvp(args[0], args);
+        _exit(127);
     }
-#else
-    const char *timeout_value;
-    int timeout_seconds = 0;
-    timeout_value = json_get(&health, "timeout");
-    if (timeout_value) timeout_seconds = atoi(timeout_value);
 
-    escaped_command = health_shell_escape(command);
-    if (!escaped_command) return -1;
-
-    if (json_get(&state, "pid") && atoi(json_get(&state, "pid")) > 0 &&
-        json_get(&state, "rootfs") && strlen(json_get(&state, "rootfs")) > 0) {
-        if (timeout_seconds > 0) {
-            if (format_buffer(cmd, sizeof(cmd),
-                              "timeout %d nsenter --target %s --mount --uts --ipc --net --pid -- "
-                              "chroot \"%s\" /bin/sh -lc '%s' >/dev/null 2>&1",
-                              timeout_seconds,
-                              json_get(&state, "pid"),
-                              json_get(&state, "rootfs"),
-                              escaped_command) != 0) {
-                free(escaped_command);
-                return -1;
-            }
-        } else {
-            if (format_buffer(cmd, sizeof(cmd),
-                              "nsenter --target %s --mount --uts --ipc --net --pid -- "
-                              "chroot \"%s\" /bin/sh -lc '%s' >/dev/null 2>&1",
-                              json_get(&state, "pid"),
-                              json_get(&state, "rootfs"),
-                              escaped_command) != 0) {
-                free(escaped_command);
-                return -1;
-            }
-        }
-    } else if (timeout_seconds > 0) {
-        if (format_buffer(cmd, sizeof(cmd),
-                          "timeout %d sh -lc '%s' >/dev/null 2>&1",
-                          timeout_seconds, escaped_command) != 0) {
-            free(escaped_command);
-            return -1;
-        }
-    } else {
-        if (format_buffer(cmd, sizeof(cmd),
-                          "sh -lc '%s' >/dev/null 2>&1", escaped_command) != 0) {
-            free(escaped_command);
-            return -1;
-        }
+    int status;
+    while (waitpid(child, &status, 0) < 0) {
+        if (errno != EINTR) return -1;
     }
-#endif
-    {
-        int rc = system(cmd);
-        free(escaped_command);
-        return rc;
-    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 
 int health_update_status(const char *container_id, int exit_code) {
@@ -308,8 +265,8 @@ int health_update_status(const char *container_id, int exit_code) {
     char history_path[MAX_PATH_LEN];
     char history_entry[MAX_LINE];
 
+    if (exit_code < 0) return -1;
     if (health_read_config(container_id, &state, &health) != 0) return -1;
-
     retries_value = json_get(&health, "retries");
     failures = atoi(json_get(&health, "consecutive_failures") ? json_get(&health, "consecutive_failures") : "0");
     retries = atoi(retries_value ? retries_value : "3");
@@ -396,8 +353,7 @@ int health_get_status(const char *container_id, int json_output) {
         json_set(&result, "last_check", json_get(&health, "last_check") ? json_get(&health, "last_check") : "");
         json_set_raw(&result, "consecutive_failures",
                      json_get(&health, "consecutive_failures") ? json_get(&health, "consecutive_failures") : "0");
-        json_set_raw(&result, "history", history_json);
-        json = json_stringify_pretty(&result);
+        json = json_stringify_with_raw(&result, "history", history_json);
         free(history_json);
         if (!json) return -1;
         printf("%s\n", json);
@@ -437,13 +393,22 @@ int health_cmd(int argc, char *argv[]) {
 
     if (run_now) {
         int exit_code = health_run_check(argv[2]);
-        health_update_status(argv[2], exit_code);
+        if (exit_code == HEALTH_SKIPPED) {
+            if (json_output) {
+                fputs("{\"container_id\":", stdout);
+                write_quoted(stdout, argv[2]);
+                puts(",\"status\":\"skipped\",\"exit_code\":null}");
+            }
+            else puts("Health check skipped. A configured probe and live container are required.");
+            return 0;
+        }
+        if (exit_code < 0 || health_update_status(argv[2], exit_code) != 0) return -1;
         if (json_output) {
             printf("{\n  \"container_id\": \"%s\",\n  \"status\": \"%s\",\n  \"exit_code\": %d\n}\n",
                    argv[2],
                    exit_code == 0 ? "healthy" : "unhealthy",
-                   exit_code == 0 ? 0 : 1);
-            return exit_code == 0 ? 0 : 1;
+                   exit_code);
+            return 0;
         }
     }
 

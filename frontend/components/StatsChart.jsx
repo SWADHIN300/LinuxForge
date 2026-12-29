@@ -15,7 +15,7 @@ const CustomTooltip = ({ active, payload, label }) => {
         <div key={i} className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full" style={{ background: p.color }} />
           <span className="text-slate-300">{p.name}: </span>
-          <span className="text-white font-medium">{p.value}{typeof p.value === 'number' ? '%' : ''}</span>
+          <span className="text-white font-medium">{p.value}{p.unit}</span>
         </div>
       ))}
     </div>
@@ -35,7 +35,7 @@ export function CpuChart({ data = [] }) {
             axisLine={{ stroke: 'var(--border-color)' }}
           />
           <YAxis
-            domain={[0, 100]}
+            domain={[0, 'auto']}
             tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
             axisLine={{ stroke: 'var(--border-color)' }}
             tickFormatter={(v) => `${v}%`}
@@ -47,7 +47,7 @@ export function CpuChart({ data = [] }) {
             stroke="#3366ff"
             strokeWidth={2}
             dot={false}
-            name="CPU"
+            name="CPU" unit="%"
           />
         </LineChart>
       </ResponsiveContainer>
@@ -70,7 +70,7 @@ export function MemoryChart({ data = [] }) {
           <YAxis
             tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
             axisLine={{ stroke: 'var(--border-color)' }}
-            tickFormatter={(v) => `${v}MB`}
+            tickFormatter={(v) => `${v}MiB`}
           />
           <Tooltip content={<CustomTooltip />} />
           <defs>
@@ -85,7 +85,7 @@ export function MemoryChart({ data = [] }) {
             stroke="#8b5cf6"
             strokeWidth={2}
             fill="url(#memGrad)"
-            name="Memory (MB)"
+            name="Memory" unit=" MiB"
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -108,11 +108,11 @@ export function NetworkChart({ data = [] }) {
           <YAxis
             tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
             axisLine={{ stroke: 'var(--border-color)' }}
-            tickFormatter={(v) => `${v}KB`}
+            tickFormatter={(v) => `${v}KiB`}
           />
           <Tooltip content={<CustomTooltip />} />
-          <Line type="monotone" dataKey="rx" stroke="#10b981" strokeWidth={2} dot={false} name="RX" />
-          <Line type="monotone" dataKey="tx" stroke="#06b6d4" strokeWidth={2} dot={false} name="TX" />
+          <Line type="monotone" dataKey="rx" stroke="#10b981" strokeWidth={2} dot={false} name="RX" unit=" KiB" />
+          <Line type="monotone" dataKey="tx" stroke="#06b6d4" strokeWidth={2} dot={false} name="TX" unit=" KiB" />
         </LineChart>
       </ResponsiveContainer>
     </div>
