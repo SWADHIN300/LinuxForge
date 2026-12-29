@@ -41,10 +41,10 @@ export default function LogsPage() {
   const warnCount = visible.filter((l) => l.level === 'WARN').length;
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] -m-8 overflow-hidden">
+    <div className="flex flex-col md:flex-row h-[calc(100dvh-4rem)] -m-4 md:-m-8 overflow-hidden">
 
       {/* ── Container sidebar ─────────────────────────────────── */}
-      <aside className="w-56 shrink-0 bg-[#131315] border-r border-[#424754]/20 flex flex-col">
+      <aside className="max-h-40 overflow-y-auto md:max-h-none md:w-56 shrink-0 bg-[#131315] border-r border-[#424754]/20 flex flex-col">
         <div className="px-5 pt-6 pb-4">
           <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8c909f] mb-3">Active Nodes</div>
           <div className="space-y-1">
@@ -70,10 +70,10 @@ export default function LogsPage() {
       </aside>
 
       {/* ── Main log area ──────────────────────────────────────── */}
-      <main className="flex-1 flex flex-col bg-[#131315] min-w-0">
+      <main className="min-h-0 flex-1 flex flex-col bg-[#131315] min-w-0">
 
         {/* Header bar */}
-        <div className="h-14 shrink-0 flex items-center justify-between px-6 bg-[#1c1b1d] border-b border-[#424754]/10">
+        <div className="min-h-14 shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:px-6 bg-[#1c1b1d] border-b border-[#424754]/10">
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[#adc6ff] text-xl">terminal</span>
@@ -129,8 +129,8 @@ export default function LogsPage() {
         </div>
 
         {/* Footer filter bar */}
-        <footer className="h-20 shrink-0 bg-[#201f22] border-t border-[#424754]/10 px-6 flex items-center gap-6">
-          <div className="flex-1 relative flex items-center group">
+        <footer className="min-h-20 py-2 flex-wrap shrink-0 bg-[#201f22] border-t border-[#424754]/10 px-6 flex items-center gap-6">
+          <div className="min-w-40 flex-1 relative flex items-center group">
             <span className="material-symbols-outlined absolute left-4 text-zinc-500 group-focus-within:text-[#adc6ff] transition-colors">search</span>
             <input
               value={filter}
