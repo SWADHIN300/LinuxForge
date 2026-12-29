@@ -1,152 +1,143 @@
-# LinuXForge 🐧⚡
+# LinuxForge
 
-A full-stack **Linux container simulator** built from scratch — featuring a C-powered container engine, a Node.js bridge, and a Next.js 14 management dashboard styled with Material Design 3.
+LinuxForge is a local container engine written in C, with a command-line interface and a web dashboard. You can build an image from a directory, start a container, inspect its resource usage, commit its filesystem to a new image, and recover a checkpoint. The engine runs on Linux, including Ubuntu under WSL2.
 
-![Dashboard](./frontend/public/preview.png)
+## What makes LinuxForge different
 
----
+- **You can trace a dashboard action down to a Linux system call.** Starting a container sends an HTTP request to Express. A Node.js bridge invokes the C engine, which can create PID, mount, network, IPC, and UTS namespaces, set up cgroups, mount the root filesystem, and apply a seccomp profile before launching the payload.
+- **You can explore the lifecycle as an ordinary user.** When the live runtime is unavailable, LinuxForge still records the container configuration, image, logs, and filesystem layers. Check the `runtime_live` field in the JSON response from `run`. A container can appear as `running` in the inventory with PID `0` in metadata mode. A health probe in that mode returns `skipped`.
+- **You can inspect the evidence on disk.** A container has its own state file and overlay directories. Images have root filesystem archives and configuration files. Logs and statistics history are readable files. The CLI and dashboard use the same engine and state.
+- **You can test kernel behavior independently.** The WSL integration test creates a disposable network namespace, inspects actual firewall rules, and checks that a process retains a memory-only value across a CRIU dump and restore.
 
-## 🗂 Project Structure
+## Quick start
 
-```
-LinuXForge/
-├── src/                    # C source — container engine (namespaces, cgroups, seccomp)
-├── include/                # C header files
-├── backend/                # Express.js REST API server
-├── frontend/               # Next.js 14 + TailwindCSS dashboard
-│   └── app/
-│       ├── page.js         # Dashboard
-│       ├── logs/           # Real-time log streaming (SSE)
-│       ├── stats/          # Performance metrics
-│       ├── health/         # Container health monitor
-│       ├── volumes/        # Volume mount manager
-│       ├── stacks/         # Stack deployment manager
-│       ├── network/        # Network topology visualizer
-│       ├── registry/       # Container image registry
-│       ├── security/       # Seccomp security profiles
-│       ├── dns/            # Container DNS manager
-│       ├── checkpoints/    # CRIU checkpoint manager
-│       └── commit/         # Container commit & image pipeline
-├── simulatorBridge.js      # Node.js ↔ C engine bridge (JSON protocol)
-├── simulatorSocketServer.js# WebSocket server for live stats
-├── registry/               # Image layer storage
-├── containers/             # Runtime container state (JSON)
-├── checkpoints/            # CRIU checkpoint snapshots
-├── stacks/                 # Stack definition files
-├── security/               # Seccomp profile JSONs
-├── logs/                   # Container log files
-├── stats/                  # Performance stat snapshots
-├── examples/               # Example stack YAML/JSON files
-├── mycontainer             # Compiled engine binary (Linux)
-├── mycontainer.exe         # Compiled engine binary (Windows cross-compile)
-└── Makefile                # Build system
-```
+Use a Linux shell for the commands below. On Windows, open Ubuntu in WSL2 and work from the repository root. You need GCC and GNU Make for the engine, and Node.js **20.9 or newer** with npm for the dashboard. Python 3 is used by the examples and tests. The basic walkthrough works as an ordinary user.
 
----
+**1. Build and inspect the engine.**
 
-## 🚀 Features
-
-### Container Engine (C)
-- **Linux namespaces** — PID, NET, MNT, UTS, IPC, User isolation
-- **cgroups v2** — CPU, memory, and PID limits
-- **Seccomp filtering** — per-container syscall allowlists
-- **Overlay filesystem** — layered image + writable container layer
-- **Network** — virtual ethernet pairs, bridge networking, iptables NAT
-
-### Simulator Bridge (Node.js)
-- JSON-RPC protocol between the frontend and the C engine
-- Supports: `run`, `stop`, `exec`, `logs`, `commit`, `checkpoint`, `restore`, `network connect/disconnect`
-- WebSocket server broadcasting live CPU/memory stats
-
-### Management Dashboard (Next.js 14)
-| Page | Description |
-|------|-------------|
-| **Dashboard** | Overview with network topology, container table, resource summary |
-| **Logs Viewer** | Real-time SSE log streaming with level filtering |
-| **Performance** | CPU/memory charts with live updates |
-| **Health Monitor** | Container health cards with 24h check history |
-| **Volume Mounts** | Mount point inspector and log viewer |
-| **Stack Manager** | Deploy multi-container stacks with a YAML editor |
-| **Network Topology** | Interactive SVG node graph with connection manager |
-| **Container Registry** | Image layer explorer with push workflow |
-| **Security Profiles** | Seccomp profile editor and container assignment |
-| **Container DNS** | DNS record manager with `/etc/hosts` preview |
-| **Checkpoints** | Filesystem and configuration snapshots with optional CRIU process dumps |
-| **Commit Snapshot** | Container-to-image pipeline with version history |
-
----
-
-## 🛠 Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| Engine | C (Linux syscalls, namespaces, cgroups, seccomp) |
-| Bridge | Node.js 20, child_process, WebSocket (ws) |
-| API | Express.js, Server-Sent Events |
-| Frontend | Next.js 14, React 18, TailwindCSS |
-| Design | Material Design 3 dark theme (Stitch tokens) |
-| Fonts | Space Grotesk, Inter, JetBrains Mono, Material Symbols |
-
----
-
-## ⚡ Quick Start
-
-### 1. Build the engine (Linux / WSL)
 ```bash
 make
+./mycontainer_linux --version
+./mycontainer_linux image ls --json
 ```
 
-### 2. Start the backend
+The build produces `mycontainer_linux`. Run engine commands from the repository root to see the same registry and containers as the dashboard. The checkout includes sample images and runtime records, so a fresh clone can already have entries.
+
+**2. Start the API in one terminal.**
+
 ```bash
-node simulatorBridge.js     # Starts C engine bridge
-# or
-cd backend && npm install && npm start
+cd backend
+npm ci
+npm start
 ```
 
-### 3. Start the dashboard
+**3. Start the dashboard in a second terminal, starting at the repository root.**
+
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
-# → http://localhost:3000
 ```
 
----
+Open the [dashboard](http://localhost:3000). To check the services separately, open the [API health endpoint](http://localhost:3001/api/healthz), then the [registry through the dashboard proxy](http://localhost:3000/api/registry). The first checks Express. The second also exercises the proxy, bridge, and engine.
 
-## 🔌 API Reference
+For a production frontend build, run `npm run build` and `npm start` from `frontend/` with the API running separately.
 
-The Express backend exposes these endpoints (default port **3001**):
+## Try the container lifecycle
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/api/containers` | List all containers |
-| `POST` | `/api/containers/run` | Start a new container |
-| `POST` | `/api/containers/:id/stop` | Stop container |
-| `POST` | `/api/containers/:id/exec` | Exec command in container |
-| `GET` | `/api/containers/:id/logs` | Stream logs (SSE) |
-| `GET` | `/api/health` | Container health statuses |
-| `GET` | `/api/stats` | Live CPU/mem stats |
-| `GET` | `/api/volumes` | Volume mounts |
-| `GET` | `/api/networks` | Network topology |
-| `POST` | `/api/networks/connect` | Connect containers |
-| `GET` | `/api/registry/images` | List registry images |
-| `POST` | `/api/commit` | Commit container to image |
-| `GET` | `/api/checkpoints` | List saved checkpoints |
-| `POST` | `/api/checkpoints/:id` | Save a checkpoint. Optional body field `checkpointDir` defaults to `checkpoints/<id>` |
-| `POST` | `/api/checkpoints/restore` | Restore `checkpointDir` under a new container `name`. Both body fields are required. The restored container has no running process. |
+From the repository root, run this example once as an ordinary user. It uses the bundled `alpine:3.18` sample archive and takes the container ID from the engine response. The sample is a small fixture for exercising the workflow. Supply a root filesystem containing your application and its dependencies to run a real workload.
 
----
+```bash
+engine=./mycontainer_linux
+id=$("$engine" run --name=readme-demo --image=alpine:3.18 --json /bin/sh |
+     python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
 
-## 🗺 Roadmap
+"$engine" logs "$id" --tail=10
+"$engine" stats "$id" --json
+"$engine" commit "$id" "demo:$id" --json
+"$engine" checkpoint "$id" "checkpoints/demo-$id" --json
+"$engine" restore "checkpoints/demo-$id" "restored-$id" --json
+```
 
-- [ ] Live WebSocket charts on Performance page
-- [ ] Real seccomp profile apply via bridge
-- [ ] Multi-node cluster simulation
-- [ ] Container log persistence with search
-- [ ] Stack YAML import/export
+**Commit or checkpoint?** A commit produces a tagged image you can use for subsequent runs. A checkpoint saves the container configuration and filesystem together. LinuxForge restore creates a new container ID with no running process. When CRIU is installed and a live process is available, checkpoint creation can also capture process memory. The live integration test resumes that process with CRIU directly.
 
----
+## Engine and dashboard capabilities
 
-## 📄 License
+| Area | What you can do |
+| --- | --- |
+| Containers | Launch from a local image with a command, environment variables, bind mounts, a CPU set, and a security profile. Use the dashboard for inventory and launch, or the CLI for options such as `--env`, `--volume`, and `--security`. |
+| Registry and backups | Build an image from a context directory, add a root filesystem archive to the local registry, inspect image metadata, sign or verify images, and export or import archives. The dashboard supports builds and archive uploads. |
+| Logs, stats, and health | Read or tail logs, collect CPU, memory, and network samples, query historical samples by time window, and run configured health probes. The dashboard polls the API for updates. |
+| Stacks | Describe multiple containers in JSON, deploy them together, inspect their IDs and status, and bring the stack down. A checked-in example is available in [stacks/test.json](stacks/test.json). |
+| Networking and name resolution | Initialize the Linux bridge, set up IPv4 NAT and IPv4/IPv6 forwarding rules, and inspect or change peer connections from the CLI. The dashboard displays interfaces, addresses, and peers. DNS updates generate container-local `/etc/hosts` files. |
+| Mounts and security | Inspect host-to-container bind mounts and their access modes. Inspect each seccomp profile's blocked system calls in the dashboard. The supplied profiles live in [security/](security/). |
+| Recovery | Create and list checkpoints, restore files and configuration under a new name, or commit a container to a tagged image and inspect its commit history. |
+
+Live container startup requires a root engine process and host support for the kernel features it uses. Networking also uses `ip`, `iptables`, and `ip6tables`. Run the ordinary dashboard setup as your own user. Use the isolated test below when you want to exercise privileged networking and checkpoint behavior.
+
+## How the pieces fit together
+
+```text
+Browser → Next.js dashboard → Express API → Node.js bridge → C engine
+                                                            ↓
+                                           Linux kernel and local files
+```
+
+| Location | Contents |
+| --- | --- |
+| [src/](src/) and [include/](include/) | C command dispatcher, runtime, filesystem, networking, registry, health, statistics, checkpoint code, and headers |
+| [simulatorBridge.js](simulatorBridge.js) | Engine argument handling, process execution, JSON responses, and optional Unix socket transport |
+| [backend/src/](backend/src/) | Express routes, uploads, downloadable exports, and API error handling |
+| [frontend/](frontend/) | Next.js 16 App Router, React 19, Tailwind CSS 4, and the dashboard pages |
+| [registry/](registry/), [containers/](containers/), [checkpoints/](checkpoints/) | Local images, per-container runtime records, and saved snapshots |
+| [stacks/](stacks/), [examples/](examples/) | Stack definitions and a Node application build context |
+| `network/`, `logs/`, `stats/` | Engine network state, per-container logs, and resource samples |
+
+The default setup needs two servers: Express and Next.js. Express imports the bridge as a module. On Linux, an optional local socket server can handle command requests. Start it from the repository root with `node simulatorSocketServer.js`. The bridge can execute the engine directly when the socket is unavailable. A Windows-hosted backend invokes the Linux executable through WSL.
+
+| Setting | Purpose |
+| --- | --- |
+| `PORT` (backend) | Express listening port. Defaults to `3001`. |
+| `API_BASE_URL` (frontend) | Backend origin used by Next.js for the `/api` and `/exports` rewrites. Defaults to `http://localhost:3001`. Set before building for production. |
+| `NEXT_PUBLIC_API_BASE_URL` | Browser API base. Defaults to the same-origin `/api`. |
+| `MYCONTAINER_BINARY` | Override the executable selected by the bridge. It prefers the locally built `mycontainer_linux`. |
+| `MYCONTAINER_SOCKET` / `MYCONTAINER_NO_SOCKET` | Override `/tmp/mycontainer.sock` or set `MYCONTAINER_NO_SOCKET=1` to use direct execution. |
+
+## HTTP API
+
+All routes below are relative to `/api`. Send JSON request bodies except for archive uploads, which use multipart fields `archive` and `image`. Replace `:id` with the ID returned by the engine.
+
+| Area | Routes |
+| --- | --- |
+| Availability and containers | `GET /healthz`, `GET /containers`, `POST /containers/run` |
+| Logs | `GET /logs`, `GET /logs/:id?tail=10`, `DELETE /logs/:id` |
+| Statistics and health | `GET /stats`, `GET /stats/:id`, `GET /stats/:id?history=60` (minutes), `GET /health`, `GET /health/:id`, `POST /health/:id/run` |
+| Topology, mounts, and profiles | `GET /network`, `GET /dns`, `POST /dns/update`, `GET /volumes`, `GET /volumes/:id`, `GET /security`, `GET /security/:profile` |
+| Stacks | `GET /stacks`, `GET /stacks/:name`, `POST /stacks/up` with `file`, `POST /stacks/down` with `name` or `file` |
+| Registry | `GET /registry`, `POST /registry/build` with `image` and `contextDir`, `POST /registry/import` with `tarPath` and `image`, `POST /registry/import-upload` |
+| Exports and imports | `GET /export/files`, `POST /export/containers/:id`, `POST /export/images/import`, `POST /export/images/import-upload`. Download generated files at `/exports/<filename>`. |
+| Commits | `GET /commit`, `POST /commit` with `id`, `name`, `tag`, and optional `description` |
+| Checkpoints | `GET /checkpoints`, `POST /checkpoints/:id` with optional `checkpointDir`, `POST /checkpoints/restore` with `checkpointDir` and `name` |
+
+For example, launch a container through the API with an explicit command argument array:
+
+```bash
+curl -sS http://localhost:3001/api/containers/run \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"api-demo","image":"alpine:3.18","command":["/bin/sh"]}'
+```
+
+## Verification
+
+| Check | Command | What it covers |
+| --- | --- | --- |
+| Engine smoke suite | `make test-all` | Builds the engine and exercises images, logs, stats, health, stacks, DNS, network state, and logical checkpoint recovery. It creates runtime data and replaces the named smoke checkpoint. Use a disposable checkout for this suite. |
+| JSON regressions | `make test-json` | Checks large log and stats responses, quoted network names, and skipped health probes using temporary fixtures. |
+| Frontend | `cd frontend && npm run lint && npm run build` | Lints the dashboard and creates the Next.js production build after dependencies are installed. |
+| Live WSL2 integration | `make && sudo bash test_live_wsl.sh` | Uses private mount, PID, and network namespaces. Checks firewall creation, repeat initialization, cleanup, a live process dump, and recovery of a value held in memory. Requires CRIU, iproute2, iptables, Bash, Python 3, and `unshare`. |
+
+The live test has passed on Ubuntu 24.04 under WSL2 with CRIU 4.2. Its steps are in [test_live_wsl.sh](test_live_wsl.sh).
+
+## License
 
 MIT © SWADHIN300
