@@ -28,7 +28,7 @@ export default function CheckpointsPage() {
         setMessage(saved.criu_dumped ? 'Saved checkpoint with process memory.' : 'Saved logical checkpoint.');
       } else {
         const restored = await checkpointsApi.restore(directory, form.get('name'));
-        setMessage('Restored ' + restored.name);
+        setMessage('Restored files and configuration for ' + restored.name + '. The container is stopped.');
       }
       query.refresh();
     } catch (error) { setMessage(error.message); }
@@ -49,7 +49,7 @@ export default function CheckpointsPage() {
       <label>Checkpoint <select required name="checkpoint">{query.data.checkpoints.map((c) =>
         <option key={c.checkpoint}>{c.checkpoint}</option>)}</select></label>
       <label>Restored container name <input required name="name"/></label>
-      <button className="rounded-lg border px-4 py-2" disabled={busy}>Restore container</button>
+      <button className="rounded-lg border px-4 py-2" disabled={busy}>Restore files and configuration</button>
     </form>}
   </EngineView>;
 }
