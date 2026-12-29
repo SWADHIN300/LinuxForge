@@ -23,6 +23,11 @@ export default function RootLayout({ children }) {
             {/* Main content offset for sidebar + topbar */}
             <div className="lf-main">
               <div className="lf-page">
+                {process.env.NEXT_PUBLIC_FRONTEND_ONLY === 'true' && (
+                  <p className="mb-5 rounded-lg border border-[#424754] px-4 py-3 text-sm">
+                    Frontend preview · The engine is offline. You can browse the dashboard. Live data and engine actions are unavailable.
+                  </p>
+                )}
                 {children}
               </div>
             </div>
