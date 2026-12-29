@@ -15,6 +15,8 @@ const registryRoute = require('./routes/registry');
 const containersRoute = require('./routes/containers');
 
 const app = express();
+const { bridge } = require('./lib/simulator');
+const { asyncHandler } = require('./lib/http');
 const exportsDir = path.join(__dirname, '..', 'exports');
 
 app.use(express.json({ limit: '2mb' }));
@@ -34,6 +36,26 @@ app.use('/api/dns', dnsRoute);
 app.use('/api/export', exportRoute);
 app.use('/api/checkpoints', checkpointsRoute);
 app.use('/api/registry', registryRoute);
+
+app.get('/api/network', asyncHandler(async (_req, res) => {
+    res.json(await bridge.network.topology());
+}));
+
+app.get('/api/commit', asyncHandler(async (_req, res) => {
+    res.json(await bridge.commit.history());
+}));
+
+app.post('/api/commit', asyncHandler(async (req, res) => {
+    const { id, name, tag, description = '' } = req.body || {};
+    const identifier = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+    if (typeof id !== 'string' || !/^[0-9a-f]{8}$/.test(id) ||
+        typeof name !== 'string' || !identifier.test(name) || name.length > 63 ||
+        typeof tag !== 'string' || !identifier.test(tag) || tag.length > 31 ||
+        typeof description !== 'string' || description.length > 1024) {
+        return res.status(400).json({ error: 'Invalid container ID, image name, tag or description' });
+    }
+    res.status(201).json(await bridge.commit.create(id, name, tag, description));
+}));
 
 app.get('/api/healthz', (_req, res) => {
     res.json({ ok: true });

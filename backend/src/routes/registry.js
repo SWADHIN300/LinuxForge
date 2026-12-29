@@ -1,9 +1,7 @@
 const express = require('express');
-const multer = require('multer');
+const importUpload = require('../lib/importUpload');
 
-const { ensureDir } = require('../lib/data');
 const {
-    UPLOADS_DIR,
     asyncHandler,
     requireString,
     run,
@@ -11,9 +9,7 @@ const {
 } = require('../lib/http');
 const { bridge } = require('../lib/simulator');
 
-ensureDir(UPLOADS_DIR);
 
-const upload = multer({ dest: UPLOADS_DIR });
 const router = express.Router();
 
 router.get('/', asyncHandler(async (_req, res) => {
@@ -44,15 +40,6 @@ router.post('/import', asyncHandler(async (req, res) => {
     res.status(201).json(await run(['import', toSimulatorPath(tarPath), image, '--json']));
 }));
 
-router.post('/import-upload', upload.single('archive'), asyncHandler(async (req, res) => {
-    if (!req.file) {
-        const err = new Error('archive is required');
-        err.status = 400;
-        throw err;
-    }
-
-    const image = requireString(req.body && req.body.image, 'image');
-    res.status(201).json(await run(['import', toSimulatorPath(req.file.path), image, '--json']));
-}));
+router.post('/import-upload', ...importUpload);
 
 module.exports = router;
