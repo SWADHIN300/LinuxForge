@@ -71,7 +71,7 @@ LinuXForge/
 | **Container Registry** | Image layer explorer with push workflow |
 | **Security Profiles** | Seccomp profile editor and container assignment |
 | **Container DNS** | DNS record manager with `/etc/hosts` preview |
-| **Checkpoints** | CRIU snapshot timeline with restore workflow |
+| **Checkpoints** | Filesystem and configuration snapshots with optional CRIU process dumps |
 | **Commit Snapshot** | Container-to-image pipeline with version history |
 
 ---
@@ -131,8 +131,9 @@ The Express backend exposes these endpoints (default port **3001**):
 | `POST` | `/api/networks/connect` | Connect containers |
 | `GET` | `/api/registry/images` | List registry images |
 | `POST` | `/api/commit` | Commit container to image |
-| `POST` | `/api/checkpoints` | Create CRIU checkpoint |
-| `POST` | `/api/checkpoints/:id/restore` | Restore checkpoint |
+| `GET` | `/api/checkpoints` | List saved checkpoints |
+| `POST` | `/api/checkpoints/:id` | Save a checkpoint. Optional body field `checkpointDir` defaults to `checkpoints/<id>` |
+| `POST` | `/api/checkpoints/restore` | Restore `checkpointDir` under a new container `name`. Both body fields are required. The restored container has no running process. |
 
 ---
 
