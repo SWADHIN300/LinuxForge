@@ -13,13 +13,17 @@ function normalizeApiOrigin(value) {
 }
 
 const apiOrigin = normalizeApiOrigin(process.env.API_BASE_URL);
+const frontendOnly = process.env.VERCEL === '1' &&
+  !process.env.API_BASE_URL && !process.env.NEXT_PUBLIC_API_BASE_URL;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: { NEXT_PUBLIC_FRONTEND_ONLY: String(frontendOnly) },
   turbopack: {
     root: __dirname,
   },
   async rewrites() {
+    if (frontendOnly) return [];
     return [
       { source: '/exports/:path*', destination: `${apiOrigin}/exports/:path*` },
       {

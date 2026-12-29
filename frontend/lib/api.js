@@ -9,6 +9,14 @@ function apiUrl(path) {
 }
 
 async function request(url, options = {}) {
+  if (process.env.NEXT_PUBLIC_FRONTEND_ONLY === 'true') {
+    if (options.method && options.method !== 'GET') {
+      throw new Error('This action requires a connected LinuxForge engine.');
+    }
+    if (url === '/network') return { containers: [] };
+    if (url === '/dns') return { entries: [] };
+    return [];
+  }
   const headers = { ...options.headers };
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
