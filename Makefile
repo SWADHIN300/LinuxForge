@@ -2,7 +2,7 @@ CC = gcc
 CFLAGS = -Wall -Wextra -g -Iinclude
 LIBS =
 
-SRCS = src/main.c src/container.c \
+SRCS = src/main.c src/container.c src/contained.c src/contained_filter.c \
        src/cgroups.c src/fs.c \
        src/registry.c src/commit.c \
        src/network.c src/utils.c \
@@ -77,6 +77,10 @@ test-commit: $(TARGET)
 
 test-json: $(TARGET)
 	python3 ./test_json.py
+
+.PHONY: test-contained
+test-contained: $(TARGET)
+	python3 ./test_contained.py
 
 test-all: test-json test-registry test-commit test-logs test-stats test-health test-stack test-dns test-network test-checkpoint
 

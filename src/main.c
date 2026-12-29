@@ -52,6 +52,7 @@
 #include "../include/checkpoint.h"
 #include "../include/commit.h"
 #include "../include/container.h"
+#include "../include/contained.h"
 #include "../include/dns.h"
 #include "../include/export.h"
 #include "../include/health.h"
@@ -72,6 +73,7 @@ static void print_usage(void) {
         "Usage:\n"
         "  ./mycontainer <command> [options]\n\n"
         "Core:\n"
+        "  contained -m <rootfs> [-u <uid>] -c <absolute-command> [args...]\n"
         "  run [--name=<n>] [--image=<name:tag>] [--rootless|--privileged]\n"
         "      [--restart=<no|always|on-failure>] [--security=<profile>]\n"
         "      [--env=KEY=VALUE] [--volume=host:container[:ro|rw]] <command>\n"
@@ -127,6 +129,7 @@ int main(int argc, char *argv[]) {
     json_output = has_json_flag(argc, argv);
 
     if (strcmp(argv[1], "run") == 0) return run_container(argc, argv);
+    if (strcmp(argv[1], "contained") == 0) return contained_cmd(argc - 1, argv + 1);
     if (strcmp(argv[1], "logs") == 0) return logs_cmd(argc, argv);
     if (strcmp(argv[1], "stats") == 0) return stats_cmd(argc, argv);
     if (strcmp(argv[1], "health") == 0) return health_cmd(argc, argv);

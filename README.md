@@ -45,6 +45,34 @@ For a production frontend build, run `npm run build` and `npm start` from `front
 
 For the hosted frontend, Vercel builds the GitHub `main` branch with **Root Directory** set to `frontend` and the **Next.js** framework preset. Leave `API_BASE_URL` and `NEXT_PUBLIC_API_BASE_URL` unset for the frontend-only preview.
 
+## Run a foreground container from a directory
+
+`contained` implements the article's rootfs-and-command workflow. It runs a local executable as PID 1, waits for it, and returns its exit status. Everything after `-c` is the executable and its literal argument list. [Linux containers in 500 lines of code](https://blog.lizzie.io/linux-containers-in-500-loc.html)
+
+Try the included probe on **x86-64 Linux** with GCC, static libc, and a writable cgroup v2 hierarchy. Build the payload as your ordinary user. Only the launcher needs root.
+
+```bash
+make
+rootfs=$(mktemp -d)
+chmod 755 "$rootfs"
+cc -Wall -Wextra -static examples/contained/probe.c -o "$rootfs/probe"
+sudo ./mycontainer_linux contained -m "$rootfs" -u 1234 -c /probe "two words" </dev/null
+rm "$rootfs/probe" && rmdir "$rootfs"
+```
+
+The probe prints its hostname, PID, IDs, descriptor limits, and arguments. It checks the root mount flags and the result of a filtered system call. With a complete Linux rootfs, use `-c /bin/sh` to open a foreground shell. Dynamically linked programs need their loader and libraries inside the rootfs. Use a directory containing only the files you intend to expose.
+
+| Mechanism | What the foreground command applies |
+| --- | --- |
+| Namespaces | Each launch gets its own PID, mount, IPC, UTS, network, user, and cgroup namespaces. The hostname matches its unique cgroup name. The network contains only loopback, with no external link or route. |
+| Identity and capabilities | The requested UID and matching GID (default 0) map to the host's unprivileged `nobody` account and primary group. Supplementary groups and all capability sets are cleared. `no_new_privs` applies before exec. |
+| Filesystem | Mount propagation is private. A read-only, nodev, nosuid bind mount becomes the root via `pivot_root`. The launcher detaches the old root. It supplies no procfs, sysfs, or host device mounts. |
+| System calls | A native x86-64 seccomp allowlist supports basic file reads, process creation, pipes, and shell commands. Unlisted calls return a permission error. The filter also checks clone flags and terminal ioctl requests. |
+| Resources | Each invocation gets 1 GiB memory, zero swap, 64 tasks, CPU weight 25, and a soft and hard limit of 64 open descriptors per process. I/O uses weight 50 where supported. Kernels without `io.weight` use a 16 MiB/s read and write limit on the rootfs block device. |
+| Lifecycle | The supervisor stays outside the container cgroup. It removes the temporary mountpoint and cgroup after the payload exits or setup fails. Interrupting the supervisor terminates the container. Setup failures return 125, execution errors 126, and a missing executable or loader 127. |
+
+The parent cgroup at `/sys/fs/cgroup` must already delegate CPU, memory, PIDs, and I/O to children. A missing controller, unavailable user namespace, or unsupported isolation step produces a launch error. The I/O bandwidth fallback requires a block-backed rootfs. The existing `run` command provides the dashboard, registry, writable overlays, and bridge networking. The foreground command is an educational runtime and has not undergone a security audit. [Kernel cgroup v2 documentation](https://docs.kernel.org/admin-guide/cgroup-v2.html)
+
 ## Try the container lifecycle
 
 From the repository root, run this example once as an ordinary user. It uses the bundled `alpine:3.18` sample archive and takes the container ID from the engine response. The sample is a small fixture for exercising the workflow. Supply a root filesystem containing your application and its dependencies to run a real workload.
@@ -135,6 +163,7 @@ curl -sS http://localhost:3001/api/containers/run \
 | --- | --- | --- |
 | Engine smoke suite | `make test-all` | Builds the engine and exercises images, logs, stats, health, stacks, DNS, network state, and logical checkpoint recovery. It creates runtime data and replaces the named smoke checkpoint. Use a disposable checkout for this suite. |
 | JSON regressions | `make test-json` | Checks large log and stats responses, quoted network names, and skipped health probes using temporary fixtures. |
+| Foreground containment | `make && sudo make test-contained` | Builds a temporary rootfs and checks real namespaces, ID maps, capabilities, seccomp, mounts, cgroup limits, argv, signal handling, exit codes, and cleanup. |
 | Frontend | `cd frontend && npm run lint && npm run build` | Lints the dashboard and creates the Next.js production build after dependencies are installed. |
 | Live WSL2 integration | `make && sudo bash test_live_wsl.sh` | Uses private mount, PID, and network namespaces. Checks firewall creation, repeat initialization, cleanup, a live process dump, and recovery of a value held in memory. Requires CRIU, iproute2, iptables, Bash, Python 3, and `unshare`. |
 
