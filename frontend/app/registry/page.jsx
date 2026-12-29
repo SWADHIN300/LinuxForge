@@ -59,10 +59,9 @@ export default function RegistryPage() {
   const fileInputRef = useRef(null);
 
   const loadImages = async () => {
-    setLoading(true);
-    setError('');
     try {
       const data = await registryApi.list();
+      setError('');
       const list = Array.isArray(data) ? data : data?.images || [];
       setImages(list.map((image, idx) => normalizeImage(image, idx)));
     } catch (err) {
@@ -74,7 +73,9 @@ export default function RegistryPage() {
   };
 
   useEffect(() => {
-    loadImages();
+    let active = true;
+    Promise.resolve().then(() => { if (active) loadImages(); });
+    return () => { active = false; };
   }, []);
 
   const filteredImages = useMemo(() => {
@@ -89,8 +90,8 @@ export default function RegistryPage() {
 
   const totalSize = useMemo(() => {
     return images.reduce((count, image) => {
-      const match = String(image.size).match(/([\d.]+)/);
-      return count + (match ? Number(match[1]) : 0);
+      const match = String(image.size).trim().match(/^([\d.]+)\s*(B|KB|MB|GB|TB)$/i);
+      return count + (match ? Number(match[1]) * 1024 ** ['B', 'KB', 'MB', 'GB', 'TB'].indexOf(match[2].toUpperCase()) : 0);
     }, 0);
   }, [images]);
 
@@ -216,7 +217,7 @@ export default function RegistryPage() {
         {[
           { icon: 'inventory_2', val: `${images.length} images`, label: 'Registry Volume', color: 'border-[#adc6ff]', iconColor: 'text-[#adc6ff]', bg: 'bg-[#adc6ff]/10' },
           { icon: 'database', val: `${repositories} repositories`, label: 'Storage Nodes', color: 'border-[#d0bcff]', iconColor: 'text-[#d0bcff]', bg: 'bg-[#d0bcff]/10' },
-          { icon: 'speed', val: `${totalSize.toFixed(1)}+`, label: 'Total Size', suffix: 'units', color: 'border-[#4cd7f6]', iconColor: 'text-[#4cd7f6]', bg: 'bg-[#4cd7f6]/10' },
+          { icon: 'speed', val: (totalSize / 1048576).toFixed(2), label: 'Total Size', suffix: 'MiB', color: 'border-[#4cd7f6]', iconColor: 'text-[#4cd7f6]', bg: 'bg-[#4cd7f6]/10' },
         ].map((s) => (
           <div key={s.label} className={`bg-[#1c1b1d] p-6 rounded-xl ${s.color} border-t-2 flex items-center gap-5`}>
             <div className={`h-12 w-12 rounded-lg ${s.bg} flex items-center justify-center`}>

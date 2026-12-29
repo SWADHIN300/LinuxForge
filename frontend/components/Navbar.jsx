@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useStoredPreference } from '@/lib/useStoredPreference';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import NotificationBell from './NotificationBell';
@@ -59,21 +60,15 @@ function SideNavLink({ href, icon, label, active, collapsed }) {
 export default function Sidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-
-  /* Persist + sync CSS variable so lf-main shifts accordingly */
-  useEffect(() => {
-    const saved = localStorage.getItem('lf-sidebar-collapsed');
-    if (saved === 'true') setCollapsed(true);
-  }, []);
+  const [preference, setPreference] = useStoredPreference('lf-sidebar-collapsed', 'false');
+  const collapsed = preference === 'true';
 
   useEffect(() => {
     const w = collapsed ? COLLAPSED_W : EXPANDED_W;
     document.documentElement.style.setProperty('--sidebar-w', `${w}px`);
-    localStorage.setItem('lf-sidebar-collapsed', String(collapsed));
   }, [collapsed]);
 
-  const toggle = () => setCollapsed((c) => !c);
+  const toggle = () => setPreference(String(!collapsed));
 
   return (
     <>
@@ -194,7 +189,7 @@ export default function Sidebar() {
         </nav>
 
         {/* New Instance CTA */}
-        <button
+        <button onClick={() => window.location.assign("/#run-container")}
           className="mt-4 w-full bg-gradient-to-r from-[#adc6ff] to-[#4d8eff] text-[#002e6a] font-semibold rounded-xl text-sm flex items-center justify-center gap-2 active:scale-95 transition-all hover:shadow-[0_0_20px_rgba(173,198,255,0.25)] overflow-hidden"
           style={{
             padding: collapsed ? '0.75rem 0' : '0.75rem 1rem',
@@ -269,7 +264,7 @@ export default function Sidebar() {
                 </div>
               ))}
             </nav>
-            <button className="mt-4 w-full px-4 py-3 bg-gradient-to-r from-[#adc6ff] to-[#4d8eff] text-[#002e6a] font-semibold rounded-xl text-sm flex items-center justify-center gap-2 active:scale-95 transition-all">
+            <button onClick={() => { setMobileOpen(false); window.location.assign("/#run-container"); }} className="mt-4 w-full px-4 py-3 bg-gradient-to-r from-[#adc6ff] to-[#4d8eff] text-[#002e6a] font-semibold rounded-xl text-sm flex items-center justify-center gap-2 active:scale-95 transition-all">
               <span className="material-symbols-outlined text-[18px]">add</span>
               New Instance
             </button>
