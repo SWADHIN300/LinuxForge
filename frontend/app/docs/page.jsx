@@ -17,8 +17,8 @@ const sections = {
 const requestPath = [
   ['web', 'Dashboard', 'React 19 sends your image and command.'],
   ['api', 'Express API', 'Node.js checks the request on port 3001.'],
-  ['terminal', 'Node bridge', 'simulatorBridge.js passes arguments to the engine.'],
-  ['memory', 'C engine', 'Linux prepares the filesystem and tries to start the process.'],
+  ['terminal', 'Runtime', 'Express calls Docker or passes arguments to the C engine.'],
+  ['memory', 'Linux', 'The selected engine prepares the filesystem and starts the process.'],
 ];
 
 function Section({ id, children }) {
@@ -96,7 +96,7 @@ export default function DocumentationPage() {
             </p>
             <RequestDiagram />
             <p>
-              The dashboard and command line share the same files on the engine host. Images live in <code>registry/</code>,
+              Docker manages its own images, containers and logs. For the C engine, images live in <code>registry/</code>,
               container records in <code>containers/</code> and history in <code>logs/</code> and <code>stats/</code>.
             </p>
           </Section>
@@ -104,23 +104,26 @@ export default function DocumentationPage() {
           <Section id="workflow">
             <ol className="list-decimal space-y-4 pl-6 marker:font-mono marker:text-[#4cd7f6] [&_li]:pl-2">
               <li>
-                <strong>Choose an image.</strong> Open <Link href="/registry">Container Registry</Link> and note an
+                <strong>Choose an image.</strong> For Docker, pull Alpine during setup and select it in the launch form.
+                For the C engine, open <Link href="/registry">Container Registry</Link> and note an
                 image name and tag. To add one, select <strong>Create Image</strong> and import a root filesystem
                 archive or build from a directory on the engine host.
               </li>
               <li>
                 <strong>Launch it.</strong> Open <Link href="/#run-container">Run Container</Link>, select the image
                 and give the container a name. Keep the default command or enter one the image supports.
-                Choose <strong>Launch Container</strong>. For several services, <Link href="/stacks">Stack Manager</Link> accepts
+                Choose <strong>Launch Container</strong>. For several C engine services, <Link href="/stacks">Stack Manager</Link> accepts
                 a JSON file path such as <code>stacks/test.json</code>.
               </li>
               <li>
                 <strong>Check the result.</strong> Find the name on the <Link href="/">Dashboard</Link>.
                 Read startup messages in <Link href="/logs">Logs Viewer</Link>, track CPU, memory and traffic
-                in <Link href="/stats">Performance</Link> and run a configured check in <Link href="/health">Health Monitor</Link>.
+                in <Link href="/stats">Performance</Link> or pause either view. Docker statistics accumulate while the view is open.
+                For Docker, open <strong>Terminal</strong> and try <code>id</code> in the container. For the C engine,
+                run a configured check in <Link href="/health">Health Monitor</Link>.
               </li>
               <li>
-                <strong>Inspect access.</strong> Use <Link href="/volumes">Volume Mounts</Link> for shared folders
+                <strong>Inspect C engine access.</strong> Use <Link href="/volumes">Volume Mounts</Link> for shared folders
                 and <Link href="/security">Security Profiles</Link> for blocked system calls.
                 Check IP addresses and peers in <Link href="/network">Network Topology</Link>.
                 Use <Link href="/dns">Container DNS</Link> to refresh local hosts files.
@@ -135,7 +138,12 @@ export default function DocumentationPage() {
 
           <Section id="status">
             <p>
-              <strong>Live.</strong> Every ten seconds the dashboard checks whether the saved process ID still
+              <strong>Docker.</strong> The dashboard checks LinuxForge-managed containers every five seconds.
+              Use Stop, Start or Restart to change their state. Auto-restart can be off, always on, limited to five retries
+              after failures, or active unless you stop the container manually.
+            </p>
+            <p>
+              <strong>C engine.</strong> The dashboard checks whether the saved process ID still
               belongs to that container’s Linux control group. When the program exits, the row disappears.
               A live workload needs a complete filesystem, a long-running command, a root engine process and
               Linux support for namespaces, mounts and control groups.
@@ -156,7 +164,8 @@ export default function DocumentationPage() {
 
           <Section id="cleanup">
             <p>
-              Save any changes first. Stop the process and bring down its stack if applicable.
+              Save any changes first. For Docker, choose Stop, open Stopped and confirm Delete.
+              For the C engine, stop the process and bring down its stack if applicable.
               Find the record with <code>./mycontainer_linux commit ls</code>, then replace <code>&lt;id&gt;</code> in <code>./mycontainer_linux rm &lt;id&gt;</code> with
               the exact ID. Removal permanently deletes local container files, logs and statistics.
               Images and host volumes remain.
@@ -165,12 +174,13 @@ export default function DocumentationPage() {
 
           <Section id="setup">
             <p>
-              Install GCC, GNU Make, Node.js 20.9 or newer and npm on Linux or WSL2.
+              Install GCC, GNU Make, Node.js 22 or newer and npm on Linux or WSL2.
               From the repository root, run <code>make</code> to build the engine.
               Start each server in a separate terminal from the same root as an ordinary user.
             </p>
             <pre className="rounded-lg bg-[#0e0e10] p-4 text-sm leading-6 whitespace-pre-wrap"><code>{`# Terminal 1
-cd backend && npm ci && npm start
+docker pull alpine:3.22  # with Docker running
+cd backend && npm ci && npm run setup && npm start
 
 # Terminal 2
 cd frontend && npm ci && npm run dev`}</code></pre>
@@ -186,7 +196,8 @@ cd frontend && npm ci && npm run dev`}</code></pre>
               Deploy <code>frontend/</code> as a Next.js project. Leaving both <code>API_BASE_URL</code> and <code>NEXT_PUBLIC_API_BASE_URL</code> unset
               enables preview mode on Vercel. To connect a separate Linux host, set the server variable <code>API_BASE_URL</code> to
               its protected, reachable HTTPS origin and redeploy. Keep the public variable unset so requests go through Next.js.
-              Restrict access to both the dashboard and backend.
+              Set the same server-only <code>LINUXFORGE_API_KEY</code> on both servers and configure
+              <code> DASHBOARD_AUTH_SHA256</code> for dashboard sign-in. Never publish these values.
             </p>
           </Section>
           <a href="#top" className="inline-flex items-center gap-2 text-sm">Back to top <span aria-hidden="true">↑</span></a>

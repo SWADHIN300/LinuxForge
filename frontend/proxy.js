@@ -18,17 +18,30 @@ export function proxy(request) {
       });
     }
 
-    const origin = request.headers.get('origin');
-    if (!['GET', 'HEAD'].includes(request.method) && origin && origin !== request.nextUrl.origin) {
-      return new Response('Cross-origin request denied.', { status: 403 });
-    }
   }
 
   const backend = process.env.API_BASE_URL;
   const isBackendRequest = /^\/(api|exports)(\/|$)/.test(request.nextUrl.pathname);
-  if (isBackendRequest && backend && new URL(backend).hostname.endsWith('.ngrok-free.dev')) {
+  if (isBackendRequest) {
+    const host = request.headers.get('host') || '';
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+    if (!expected && (process.env.VERCEL || !local)) {
+      return new Response('Dashboard sign-in required.', { status: 403 });
+    }
+    const origin = request.headers.get('origin');
+    if ((origin && origin !== `${request.nextUrl.protocol}//${host}`) ||
+        request.headers.get('sec-fetch-site') === 'cross-site') {
+      return new Response('Cross-origin request denied.', { status: 403 });
+    }
     const headers = new Headers(request.headers);
-    headers.set('ngrok-skip-browser-warning', '1');
+    headers.delete('authorization');
+    headers.delete('cookie');
+    headers.delete('x-linuxforge-key');
+    const key = process.env.LINUXFORGE_API_KEY;
+    if (key) headers.set('x-linuxforge-key', key);
+    if (backend && new URL(backend).hostname.endsWith('.ngrok-free.dev')) {
+      headers.set('ngrok-skip-browser-warning', '1');
+    }
     return NextResponse.next({ request: { headers } });
   }
 

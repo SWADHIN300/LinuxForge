@@ -42,11 +42,25 @@ const api = {
   delete: (url) => request(url, { method: 'DELETE' }),
 };
 
-/* ── containers (reuses commit ls) ── */
+/* C-only operations, live monitors and the dashboard need different inventories. */
 export const containersApi = {
-  list: () => api.get('/containers'),
+  list: async () => (await api.get('/containers')).filter((c) => c.runtime !== 'docker'),
+  live: () => api.get('/containers'),
+  inventory: () => api.get('/containers?all=1'),
+  runtime: () => api.get('/containers/runtime'),
+  control: (id, action, body = {}) => api.post(`/containers/${encodeURIComponent(id)}/${action}`, body),
   remove: (id) => api.delete(`/containers/${encodeURIComponent(id)}`),
   run: (payload) => api.post('/containers/run', payload),
+};
+
+export const terminalApi = {
+  open: (id, size) => containersApi.control(id, 'terminal', size),
+  exchange: (id, session, data, signal) => request(`/containers/${id}/terminal/${session}`, {
+    method: 'POST', body: JSON.stringify(data), signal,
+  }),
+  close: (id, session) => request(`/containers/${id}/terminal/${session}`, {
+    method: 'DELETE', keepalive: true,
+  }),
 };
 
 /* ── logs ── */

@@ -19,6 +19,8 @@ const { bridge, liveContainerFilter } = require('./lib/simulator');
 const { asyncHandler } = require('./lib/http');
 const exportsDir = path.join(__dirname, '..', 'exports');
 
+app.get('/api/healthz', (_req, res) => res.json({ ok: true }));
+app.use(require('./lib/auth'));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -62,16 +64,12 @@ app.post('/api/commit', asyncHandler(async (req, res) => {
     res.status(201).json(await bridge.commit.create(id, name, tag, description));
 }));
 
-app.get('/api/healthz', (_req, res) => {
-    res.json({ ok: true });
-});
-
 app.use((_req, res) => {
     res.status(404).json({ ok: false, error: 'Not found' });
 });
 
 app.use((err, _req, res, _next) => {
-    const status = Number(err && err.status) || 500;
+    const status = Number(err?.status || err?.statusCode) || 500;
     const message = err && err.message ? err.message : 'Unexpected server error';
 
     if (status >= 500) {

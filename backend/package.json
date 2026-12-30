@@ -4,9 +4,12 @@
   "private": true,
   "main": "src/server.js",
   "scripts": {
+    "setup": "node setup.js",
+    "test": "node --test",
     "start": "node src/server.js"
   },
   "dependencies": {
+    "dockerode": "^4.0.12",
     "express": "^4.19.2",
     "multer": "^1.4.5-lts.1"
   }

@@ -8,6 +8,10 @@ LinuxForge is a web dashboard and a command-line tool for managing containers on
 
 ## Website workflow
 
+**For a real Docker workload**, start Docker, follow the quick start below and open **Run Container → Docker → alpine:3.22**. Launch with the suggested command, then open **Terminal** and try `id`. Use **Stop** before switching to **Stopped** to start or delete it. The [website guide](frontend/README.md#use-the-dashboard) covers policies and limits.
+
+**For the educational C engine**, follow these steps.
+
 1. **Choose an image.** An image is a saved set of files and startup settings. In **Container Registry**, choose an existing image or select **Create Image** to build from a directory on the engine host or upload an archive.
 2. **Launch a container.** Open **Dashboard → Run Container**, select the image, optionally enter a name and command, and select **Launch Container**. A container is an instance of that image. Only instances with a verified Linux process appear on the dashboard.
 3. **Check the result.** Read **Logs Viewer** for messages, **Performance** for CPU and memory use, and **Health Monitor** for configured checks. A saved simulation has no process. Use `./mycontainer_linux commit ls` in the repository root to see every local record.
@@ -16,13 +20,13 @@ LinuxForge is a web dashboard and a command-line tool for managing containers on
 ## What makes LinuxForge different
 
 - **You can trace a dashboard action down to a Linux system call.** Starting a container sends an HTTP request to Express. A Node.js bridge invokes the C engine, which can create PID, mount, network, IPC, and UTS namespaces, set up cgroups, mount the root filesystem, and apply a seccomp profile before launching the payload.
-- **You can explore the lifecycle as an ordinary user.** When the live runtime is unavailable, LinuxForge saves a local simulation with status `simulated`, PID `0` and `runtime_live: false`. The dashboard and `./mycontainer_linux commit ls --live` show only containers whose recorded process belongs to the matching LinuxForge cgroup. The dashboard refreshes the list every ten seconds. Use `./mycontainer_linux commit ls` to inspect all saved records, including simulations and inactive containers.
+- **You can explore the lifecycle as an ordinary user.** When the live runtime is unavailable, LinuxForge saves a local simulation with status `simulated`, PID `0` and `runtime_live: false`. The dashboard and `./mycontainer_linux commit ls --live` show only containers whose recorded process belongs to the matching LinuxForge cgroup. The dashboard refreshes the list every five seconds. Use `./mycontainer_linux commit ls` to inspect all saved records, including simulations and inactive containers.
 - **You can inspect the evidence on disk.** A container has its own state file and overlay directories. Images have root filesystem archives and configuration files. Logs and statistics history are readable files. The CLI and dashboard use the same engine and state.
 - **You can test kernel behavior independently.** The WSL integration test creates a disposable network namespace, inspects actual firewall rules, and checks that a process retains a memory-only value across a CRIU dump and restore.
 
 ## Quick start
 
-Use a Linux shell for the commands below. On Windows, open Ubuntu in WSL2 and work from the repository root. You need GCC and GNU Make for the engine, and Node.js **20.9 or newer** with npm for the dashboard. Python 3 is used by the examples and tests. The basic walkthrough works as an ordinary user.
+Use a Linux shell for the commands below. On Windows, open Ubuntu in WSL2 and work from the repository root. You need GCC and GNU Make for the engine, and Node.js **22 or newer** with npm for the dashboard. Python 3 is used by the examples and tests. The basic walkthrough works as an ordinary user.
 
 **1. Build and inspect the engine.**
 
@@ -37,8 +41,10 @@ The build produces `mycontainer_linux`. Run engine commands from the repository 
 **2. Start the API in one terminal.**
 
 ```bash
+docker pull alpine:3.22  # optional for C-only use
 cd backend
 npm ci
+npm run setup
 npm start
 ```
 
@@ -141,17 +147,23 @@ The default setup needs two servers: Express and Next.js. Express imports the br
 | `PORT` (backend) | Express listening port. Defaults to `3001`. |
 | `API_BASE_URL` (frontend) | Backend origin used by Next.js for the `/api` and `/exports` rewrites. Defaults to `http://localhost:3001`. Set before building for production. |
 | `NEXT_PUBLIC_API_BASE_URL` | Browser API base. Defaults to the same-origin `/api`. |
-| `DASHBOARD_AUTH_SHA256` | Optional server-side SHA-256 digest of the full HTTP Basic Authorization header. Enables the Next.js sign-in challenge. Direct requests to Express bypass that challenge. |
+| `DASHBOARD_AUTH_SHA256` | Server-side SHA-256 digest of the full HTTP Basic Authorization header. Required for hosted access. |
+| `LINUXFORGE_API_KEY` | Shared server secret generated by `npm run setup` in `backend/`. Never expose it in browser variables. |
+| `LINUXFORGE_IMAGES` | Comma-separated list of trusted local Docker image tags. Defaults to `alpine:3.22`. |
 | `MYCONTAINER_BINARY` | Override the executable selected by the bridge. It prefers the locally built `mycontainer_linux`. |
 | `MYCONTAINER_SOCKET` / `MYCONTAINER_NO_SOCKET` | Override `/tmp/mycontainer.sock` or set `MYCONTAINER_NO_SOCKET=1` to use direct execution. |
 
 ## HTTP API
+
+Use the dashboard proxy on port 3000. Direct Express requests require the `X-LinuxForge-Key` header except for `GET /api/healthz`. The API binds to loopback by default. Keep the API and dashboard restricted to trusted administrators.
 
 All routes below are relative to `/api`. Send JSON request bodies except for archive uploads, which use multipart fields `archive` and `image`. Replace `:id` with the ID returned by the engine.
 
 | Area | Routes |
 | --- | --- |
 | Availability and containers | `GET /healthz`, `GET /containers`, `POST /containers/run`, `DELETE /containers/:id` |
+| Docker | `GET /containers/runtime` lists allowed images. Launch with `runtime: "docker"`. Use `GET /containers?all=1` for stopped rows and POST to `/containers/:id/start`, `/stop`, `/restart` or `/policy` with a `restart` value for policy updates. |
+| Terminal | POST to `/containers/:id/terminal` with `cols` and `rows`. Append the returned session ID and POST input or DELETE to close. Idle sessions expire after 60 seconds. |
 | Logs | `GET /logs`, `GET /logs/:id?tail=10`, `DELETE /logs/:id` |
 | Statistics and health | `GET /stats`, `GET /stats/:id`, `GET /stats/:id?history=60` (minutes), `GET /health`, `GET /health/:id`, `POST /health/:id/run` |
 | Topology, mounts, and profiles | `GET /network`, `GET /dns`, `POST /dns/update`, `GET /volumes`, `GET /volumes/:id`, `GET /security`, `GET /security/:profile` |
@@ -166,12 +178,14 @@ Stop active processes and running stacks before deleting their records. Once a c
 For example, launch a container through the API with an explicit command argument array:
 
 ```bash
-curl -sS http://localhost:3001/api/containers/run \
+curl -sS http://localhost:3000/api/containers/run \
   -H 'Content-Type: application/json' \
   -d '{"name":"api-demo","image":"alpine:3.18","command":["/bin/sh"]}'
 ```
 
 ## Verification
+
+GitHub Actions runs on pushes to main and pull requests. To run the API tests locally, use `cd backend && npm test`. With Docker running and Alpine cached, run `TEST_DOCKER=1 npm test` in Bash to include the temporary live container test.
 
 | Check | Command | What it covers |
 | --- | --- | --- |

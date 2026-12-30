@@ -6,14 +6,16 @@ LinuxForge lets you manage containers on a Linux machine from a browser. The mac
 
 ## Start locally
 
-Use Linux or Ubuntu on WSL2 with GCC, Make, Node.js 20.9 or newer, and npm. Start both terminals in the repository root. Keep the servers running while you use the site.
+Use Linux or Ubuntu on WSL2 with GCC, Make, Node.js 22 or newer, and npm. Start both terminals in the repository root. Keep the servers running while you use the site.
 
 **Terminal 1** builds the C engine and starts the Express API on port 3001.
 
 ```bash
 make
+docker pull alpine:3.22  # optional for C-only use
 cd backend
 npm ci
+npm run setup
 npm start
 ```
 
@@ -29,6 +31,12 @@ Open [Documentation](http://localhost:3000/docs) or the [Dashboard](http://local
 
 ## Use the dashboard
 
+**Docker** uses the local daemon through the Express server. Choose **Run Container → Docker → alpine:3.22** and keep the suggested command to print the current time every ten seconds. The dashboard only manages containers with its own label. The shell runs as UID 65534 with a 256 MiB memory limit, one CPU and 128 processes per container. Try `id` in **Terminal**. Logs and Performance refresh automatically while open. The API keeps up to 3,600 recent samples per monitored container in memory.
+
+Use **Stop**, **Restart** or **Stopped → Start**. Stop a container before deleting it. Auto-restart supports Never, Always, Unless stopped and On failure (up to five retries). Launches use local tags allowed by `LINUXFORGE_IMAGES` in the backend environment. Choose trusted images with a shell and a writable `/tmp`.
+
+**LinuxForge C engine** uses the separate registry and workflow below. Its stack, network, checkpoint and commit tools operate on C engine records.
+
 An **image** is a package of files and startup settings. A **container** is an instance created from an image. Several containers can use the same image.
 
 | Step | Where to go | What happens |
@@ -41,7 +49,7 @@ An **image** is a package of files and startup settings. A **container** is an i
 | 6. Group services | **Stack Manager** | Deploy related containers from a JSON file on the engine host, inspect them together and bring the stack down. See [the example definition](../stacks/test.json). |
 | 7. Save | **Container Commit**, **Checkpoints** | Commit creates a reusable image. A checkpoint saves files and settings for recovery. Restore creates a new ID with no running process. |
 
-**Why might the dashboard be empty?** A normal user can try the workflow with sample images. If live startup is unavailable, the engine records a simulation with `runtime_live: false`. A real workload needs a root-capable engine, Linux namespace and cgroup support, and an image containing the program and its dependencies. A short command can finish before the next refresh. The dashboard checks every ten seconds that the saved process ID still belongs to the container's Linux control group.
+**Why might the dashboard be empty?** A normal user can try the workflow with sample images. If live startup is unavailable, the engine records a simulation with `runtime_live: false`. A real workload needs a root-capable engine, Linux namespace and cgroup support, and an image containing the program and its dependencies. A short command can finish before the next refresh. The dashboard checks every five seconds that the saved process ID still belongs to the container's Linux control group.
 
 From the repository root, use `./mycontainer_linux commit ls --live` for verified processes or `./mycontainer_linux commit ls` for all saved records. After the process and its stack have stopped, `./mycontainer_linux rm <id>` removes the local record, container files, logs and statistics. Replace `<id>` with the actual ID. Images and mounted host folders are kept.
 
@@ -60,7 +68,7 @@ Vercel builds the Next.js project from `frontend/`. The Linux engine and Express
 
 - **Browse a preview.** Leave both `API_BASE_URL` and `NEXT_PUBLIC_API_BASE_URL` unset on Vercel. A banner explains that live data and actions are unavailable.
 - **Connect an engine.** Configure a protected HTTPS origin that the deployment can reach. Set the frontend's server-side `API_BASE_URL` to that origin, leave `NEXT_PUBLIC_API_BASE_URL` unset, then rebuild and redeploy. The browser uses the dashboard's own `/api` and `/exports` paths. A hosted server cannot reach your laptop through its own `localhost`.
-- **Control access.** Keep Express private. [The Next.js proxy](proxy.js) can require a login using `DASHBOARD_AUTH_SHA256`. That check only covers requests through Next.js. Protect any separate backend address as well.
+- **Control access.** Keep Express private. The setup command pairs `backend/.env` and `frontend/.env.local` with a generated `LINUXFORGE_API_KEY`. Set this same secret in the production dashboard environment and configure `DASHBOARD_AUTH_SHA256` for sign-in before deploying. Never use a public variable for either value. [The Next.js proxy](proxy.js) adds the key server-side. Restart both servers after configuration changes.
 
 ## Troubleshoot
 

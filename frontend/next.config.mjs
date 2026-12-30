@@ -6,7 +6,7 @@ const __dirname = path.dirname(__filename);
 
 function normalizeApiOrigin(value) {
   if (!value) {
-    return 'http://localhost:3001';
+    return 'http://127.0.0.1:3001';
   }
 
   return value.replace(/\/+$/, '').replace(/\/api$/, '');
