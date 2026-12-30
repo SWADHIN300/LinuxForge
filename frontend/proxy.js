@@ -1,26 +1,39 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { isTunnel, readSession, validLogin } from './lib/dashboardAuth.mjs';
 
-export function proxy(request) {
+export async function proxy(request) {
   const expected = process.env.DASHBOARD_AUTH_SHA256;
+  const { pathname, search } = request.nextUrl;
+  const isBackendRequest = /^\/(api|exports)(\/|$)/.test(pathname);
+  if (pathname === '/session') return NextResponse.next();
+  if (pathname === '/login') {
+    if (!expected) return NextResponse.redirect(new URL('/', request.url));
+    const response = NextResponse.next();
+    response.headers.set('Permissions-Policy', 'publickey-credentials-get=(), publickey-credentials-create=()');
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'none'; form-action 'self'");
+    return response;
+  }
+
+  let authorization;
   if (expected) {
-    // Challenge on page load so the browser also authenticates same-origin API calls.
-    const authorization = request.headers.get('authorization') || '';
-    const digest = createHash('sha256').update(authorization).digest();
-    const configured = Buffer.from(expected, 'hex');
-    if (configured.length !== digest.length || !timingSafeEqual(digest, configured)) {
-      return new Response('Sign in to LinuxForge.', {
-        status: 401,
-        headers: {
-          'WWW-Authenticate': 'Basic realm="LinuxForge"',
-          'Cache-Control': 'private, no-store',
-        },
+    const session = await readSession(request);
+    // Keep explicit API credentials working without triggering a browser dialog.
+    const header = isBackendRequest && request.headers.get('authorization');
+    if (session) {
+      authorization = session.authorization;
+    } else if (validLogin(header)) {
+      authorization = header;
+    } else if (isBackendRequest || request.method !== 'GET') {
+      return NextResponse.json({ error: 'Sign in to LinuxForge.' }, {
+        status: 401, headers: { 'Cache-Control': 'private, no-store' },
       });
+    } else {
+      const login = new URL('/login', request.url);
+      if (pathname !== '/' || search) login.searchParams.set('next', pathname + search);
+      return NextResponse.redirect(login);
     }
   }
 
-  const backend = process.env.API_BASE_URL;
-  const isBackendRequest = /^\/(api|exports)(\/|$)/.test(request.nextUrl.pathname);
   if (isBackendRequest) {
     const host = request.headers.get('host') || '';
     const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
@@ -33,17 +46,13 @@ export function proxy(request) {
       return new Response('Cross-origin request denied.', { status: 403 });
     }
     const headers = new Headers(request.headers);
-    // The existing ngrok traffic policy also checks the dashboard login.
-    // Forward it only after verification and only to that HTTPS tunnel.
-    const destination = backend ? new URL(backend) : null;
-    const tunnel = destination?.protocol === 'https:' &&
-      destination.hostname.endsWith('.ngrok-free.dev');
-    if (!expected || !tunnel) headers.delete('authorization');
+    headers.delete('authorization');
     headers.delete('cookie');
     headers.delete('x-linuxforge-key');
     const key = process.env.LINUXFORGE_API_KEY;
     if (key) headers.set('x-linuxforge-key', key);
-    if (tunnel) {
+    if (isTunnel()) {
+      if (authorization) headers.set('authorization', authorization);
       headers.set('ngrok-skip-browser-warning', '1');
     }
     return NextResponse.next({ request: { headers } });

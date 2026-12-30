@@ -28,5 +28,6 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
+          node --test test/dashboardAuth.test.mjs
           npm run lint
           npm run build

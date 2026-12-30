@@ -70,6 +70,10 @@ Vercel builds the Next.js project from `frontend/`. The Linux engine and Express
 - **Connect an engine.** Configure a protected HTTPS origin that the deployment can reach. Set the frontend's server-side `API_BASE_URL` to that origin, leave `NEXT_PUBLIC_API_BASE_URL` unset, then rebuild and redeploy. The browser uses the dashboard's own `/api` and `/exports` paths. A hosted server cannot reach your laptop through its own `localhost`.
 - **Control access.** Keep Express private. The setup command pairs `backend/.env` and `frontend/.env.local` with a generated `LINUXFORGE_API_KEY`. Set this same secret in the production dashboard environment and configure `DASHBOARD_AUTH_SHA256` for sign-in before deploying. Never use a public variable for either value. [The Next.js proxy](proxy.js) adds the key server-side. Restart both servers after configuration changes.
 
+With `DASHBOARD_AUTH_SHA256` configured, enter your existing username and password at `/login`. The dashboard checks the same Basic credential hash as before. Use HTTPS for hosted deployments. The encrypted, HTTP-only session expires after eight hours. Select **Sign out** in the top bar to clear it sooner. For a protected HTTPS `.ngrok-free.dev` backend, the session also holds the verified Basic authorization header so the proxy can authenticate to that tunnel.
+
+LinuxForge does not request a fingerprint. If your password manager asks for one when filling a saved password, dismiss the prompt and type the credentials directly.
+
 ## Troubleshoot
 
 | Symptom | First check |

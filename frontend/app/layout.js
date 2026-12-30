@@ -1,7 +1,7 @@
 import './globals.css';
 import { ThemeProvider } from '@/lib/ThemeContext';
 import { NotificationProvider } from '@/lib/NotificationContext';
-import Sidebar from '@/components/Navbar';
+import { DashboardShell } from '@/components/Navbar';
 
 export const metadata = {
   title: 'LinuxForge — Container Management Dashboard',
@@ -18,19 +18,9 @@ export default function RootLayout({ children }) {
       <body className="antialiased overflow-x-hidden">
         <ThemeProvider>
           <NotificationProvider>
-            {/* Sidebar + TopBar */}
-            <Sidebar />
-            {/* Main content offset for sidebar + topbar */}
-            <div className="lf-main">
-              <div className="lf-page">
-                {process.env.NEXT_PUBLIC_FRONTEND_ONLY === 'true' && (
-                  <p className="mb-5 rounded-lg border border-[#424754] px-4 py-3 text-sm">
-                    Frontend preview · The engine is offline. You can browse the dashboard. Live data and engine actions are unavailable.
-                  </p>
-                )}
-                {children}
-              </div>
-            </div>
+            <DashboardShell authEnabled={Boolean(process.env.DASHBOARD_AUTH_SHA256)}>
+              {children}
+            </DashboardShell>
           </NotificationProvider>
         </ThemeProvider>
       </body>

@@ -60,7 +60,27 @@ function SideNavLink({ href, icon, label, active, collapsed }) {
 }
 
 /* ─── Main shell ────────────────────────────────────────────────── */
-export default function Sidebar() {
+export function DashboardShell({ children, authEnabled }) {
+  const pathname = usePathname();
+  if (pathname === '/login') return children;
+  return (
+    <>
+      <Sidebar authEnabled={authEnabled} />
+      <div className="lf-main">
+        <div className="lf-page">
+          {process.env.NEXT_PUBLIC_FRONTEND_ONLY === 'true' && (
+            <p className="mb-5 rounded-lg border border-[#424754] px-4 py-3 text-sm">
+              Frontend preview · The engine is offline. You can browse the dashboard. Live data and engine actions are unavailable.
+            </p>
+          )}
+          {children}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default function Sidebar({ authEnabled }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [preference, setPreference] = useStoredPreference('lf-sidebar-collapsed', 'false');
@@ -125,9 +145,18 @@ export default function Sidebar() {
           <span className="hidden sm:block font-mono text-[10px] text-zinc-600 tracking-widest">
             v4.2.0
           </span>
-          <div className="h-8 w-8 rounded-full bg-[#2a2a2c] border border-[#424754] flex items-center justify-center">
-            <span className="material-symbols-outlined text-[18px] text-[#adc6ff]">person</span>
-          </div>
+          {authEnabled ? (
+            <form method="post" action="/session">
+              <button type="submit" name="action" value="logout" aria-label="Sign out" title="Sign out"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[#adc6ff] hover:bg-white/10">
+                <span className="material-symbols-outlined" aria-hidden="true">logout</span>
+              </button>
+            </form>
+          ) : (
+            <div className="h-8 w-8 rounded-full bg-[#2a2a2c] border border-[#424754] flex items-center justify-center">
+              <span className="material-symbols-outlined text-[18px] text-[#adc6ff]">person</span>
+            </div>
+          )}
         </div>
       </header>
 
