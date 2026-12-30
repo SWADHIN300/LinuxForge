@@ -49,7 +49,7 @@ export default function LogsPage() {
   const warnCount = visible.filter((l) => l.level === 'WARN').length;
 
   return (
-    <div className="flex flex-col md:flex-row h-[calc(100dvh-4rem)] -m-4 md:-m-8 overflow-hidden">
+    <div className={`flex flex-col md:flex-row overflow-hidden ${process.env.NEXT_PUBLIC_PRACTICE === 'true' ? 'h-[calc(100dvh-12rem)]' : 'h-[calc(100dvh-4rem)] -m-4 md:-m-8'}`}>
 
       {/* ── Container sidebar ─────────────────────────────────── */}
       <aside className="max-h-40 overflow-y-auto md:max-h-none md:w-56 shrink-0 bg-[#131315] border-r border-[#424754]/20 flex flex-col">

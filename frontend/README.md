@@ -2,7 +2,7 @@
 
 LinuxForge lets you manage containers on a Linux machine from a browser. The machine running the engine owns the files and runs the programs. Everyone connected to the same backend sees the same inventory.
 
-[Start locally](#start-locally) · [Use the dashboard](#use-the-dashboard) · [Follow one request](#follow-one-request) · [Connect a hosted dashboard](#connect-a-hosted-dashboard) · [Troubleshoot](#troubleshoot)
+[Start locally](#start-locally) · [Use the dashboard](#use-the-dashboard) · [Follow one request](#follow-one-request) · [Practice on Vercel](#practice-on-vercel) · [Troubleshoot](#troubleshoot)
 
 ## Start locally
 
@@ -62,25 +62,23 @@ From the repository root, use `./mycontainer_linux commit ls --live` for verifie
 
 The engine stores images in `registry/`, logs in `logs/`, measurements in `stats/` and snapshots in `checkpoints/`. See the [HTTP API](../README.md#http-api) for every route and the [engine guide](../README.md#try-the-container-lifecycle) for CLI examples.
 
-## Connect a hosted dashboard
+## Practice on Vercel
 
-Vercel builds the Next.js project from `frontend/`. The Linux engine and Express run separately on a host with persistent storage.
+Deploy `frontend/` to Vercel. The dashboard opens directly into a browser simulation. No account, tunnel or engine credentials are needed. For a local preview of this mode, set `LINUXFORGE_PRACTICE=1` before starting Next.js or building the frontend.
 
-- **Browse a preview.** Leave both `API_BASE_URL` and `NEXT_PUBLIC_API_BASE_URL` unset on Vercel. A banner explains that live data and actions are unavailable.
-- **Connect an engine.** Configure a protected HTTPS origin that the deployment can reach. Set the frontend's server-side `API_BASE_URL` to that origin, leave `NEXT_PUBLIC_API_BASE_URL` unset, then rebuild and redeploy. The browser uses the dashboard's own `/api` and `/exports` paths. A hosted server cannot reach your laptop through its own `localhost`.
-- **Control access.** Keep Express private. The setup command pairs `backend/.env` and `frontend/.env.local` with a generated `LINUXFORGE_API_KEY`. Set this same secret in the production dashboard environment and configure `DASHBOARD_AUTH_SHA256` for sign-in before deploying. Never use a public variable for either value. [The Next.js proxy](proxy.js) adds the key server-side. Restart both servers after configuration changes.
+Try **Run Container**, choose Alpine and select **Launch Container**. Open **Terminal** and type `help`, then try `id` or `pwd`. Stop the container and find it under **Stopped**. Browser storage keeps the inventory between visits. Clear site data to reset it.
 
-With `DASHBOARD_AUTH_SHA256` configured, enter your existing username and password at `/login`. The dashboard checks the same Basic credential hash as before. Use HTTPS for hosted deployments. The encrypted, HTTP-only session expires after eight hours. Select **Sign out** in the top bar to clear it sooner. For a protected HTTPS `.ngrok-free.dev` backend, the session also holds the verified Basic authorization header so the proxy can authenticate to that tunnel.
+Practice mode uses sample metrics and a small set of simulated commands. It never runs a program, reads a build folder or transfers an archive. Stack Manager uses the bundled example. The hosted build has no routes to the engine or its exports.
 
-LinuxForge does not request a fingerprint. If your password manager asks for one when filling a saved password, dismiss the prompt and type the credentials directly.
+For real controls, use [the local dashboard](http://127.0.0.1:3000). The setup command pairs `backend/.env` and `frontend/.env.local` with a generated `LINUXFORGE_API_KEY`. The [local proxy](proxy.js) adds the key on the server. Keep both services on loopback.
 
 ## Troubleshoot
 
 | Symptom | First check |
 | --- | --- |
-| `EADDRINUSE` on 3001 | Open [Express health](http://localhost:3001/api/healthz). If your existing LinuxForge API returns `{"ok":true}`, reuse it. If you change the backend `PORT`, update `API_BASE_URL` and restart Next.js. |
+| `EADDRINUSE` on 3001 | Open [Express health](http://localhost:3001/api/healthz). If your existing LinuxForge API returns `{"ok":true}`, reuse it. The local dashboard expects the API on port 3001. |
 | Dashboard loads but images fail | Open [the proxied registry](http://localhost:3000/api/registry). If Express health works, check the proxy destination, run `make` at the repository root and try `./mycontainer_linux image ls --json`. |
 | Launch succeeds but the row disappears | Check `./mycontainer_linux commit ls` for a simulation or an exited program. Inspect `./mycontainer_linux logs <id> --tail=10`. |
-| The hosted site shows a preview banner | Check the environment variables for that specific deployment and rebuild after changing them. |
+| Changes are missing on another device | Practice containers are saved separately in each browser. |
 
-For development checks, run `npm run lint` and `npm run build` in `frontend/`. Run `make test-json` from the repository root to test the engine with temporary data.
+For development checks, run `node --test test/practice.test.mjs`, `npm run lint` and `npm run build` in `frontend/`. Run `make test-json` from the repository root to test the engine with temporary data.

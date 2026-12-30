@@ -11,7 +11,7 @@ const sections = {
   status: 'Check live status',
   cleanup: 'Clean up safely',
   setup: 'Start locally',
-  deployment: 'Connect Vercel',
+  deployment: 'Practice on Vercel',
 };
 
 const requestPath = [
@@ -156,9 +156,8 @@ export default function DocumentationPage() {
             <pre className="rounded-lg bg-[#0e0e10] p-4 text-sm leading-6 whitespace-pre-wrap"><code>{`./mycontainer_linux commit ls
 ./mycontainer_linux commit ls --live`}</code></pre>
             <p>
-              <strong>Frontend preview.</strong> The website runs without a backend connection.
-              Lists are empty and actions are unavailable. A connection error on a configured site means
-              the dashboard cannot verify the current count.
+              <strong>Practice mode.</strong> Running containers, statistics and logs are simulated in your browser.
+              Open a terminal and type <code>help</code> to see which commands you can try.
             </p>
           </Section>
 
@@ -193,11 +192,9 @@ cd frontend && npm ci && npm run dev`}</code></pre>
 
           <Section id="deployment">
             <p>
-              Deploy <code>frontend/</code> as a Next.js project. Leaving both <code>API_BASE_URL</code> and <code>NEXT_PUBLIC_API_BASE_URL</code> unset
-              enables preview mode on Vercel. To connect a separate Linux host, set the server variable <code>API_BASE_URL</code> to
-              its protected, reachable HTTPS origin and redeploy. Keep the public variable unset so requests go through Next.js.
-              Set the same server-only <code>LINUXFORGE_API_KEY</code> on both servers and configure
-              <code> DASHBOARD_AUTH_SHA256</code> for dashboard sign-in. Never publish these values.
+              Vercel runs the dashboard in practice mode without a login. Your examples stay in this browser.
+              Clearing site data resets them. To run real commands, follow <a href="#setup">Start locally</a>
+              {' '}and open <code>http://127.0.0.1:3000</code>.
             </p>
           </Section>
           <a href="#top" className="inline-flex items-center gap-2 text-sm">Back to top <span aria-hidden="true">↑</span></a>

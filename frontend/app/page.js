@@ -15,6 +15,11 @@ async function registryImages() {
 }
 
 const stoppedStates = ['created', 'exited', 'dead', 'stopped'];
+const practice = process.env.NEXT_PUBLIC_PRACTICE === 'true';
+
+function canControl(container) {
+  return practice || container.runtime === 'docker';
+}
 
 function createdOn(value) {
   const time = new Date(value);
@@ -35,7 +40,7 @@ export default function DashboardPage() {
   const registry = useEngineQuery(registryImages);
   const rows = inventory.data || [];
   const running = rows.filter((c) => c.runtime_live === true);
-  const stopped = rows.filter((c) => c.runtime === 'docker' && !c.runtime_live);
+  const stopped = rows.filter((c) => canControl(c) && !c.runtime_live);
   const otherStates = stopped.some((c) => !stoppedStates.includes(c.status));
   const [showStopped, setShowStopped] = useState(false);
   const [runOpen, setRunOpen] = useState(false);
@@ -122,7 +127,7 @@ export default function DashboardPage() {
   const visible = showStopped ? stopped : running;
   const images = (runtime.data?.images?.length || 0) + (registry.data?.length || 0);
   const metrics = [
-    { label: 'Running', value: pending ? '—' : running.length, sub: 'Verified processes', accent: 'tertiary', icon: 'play_circle', pulse: running.length > 0 },
+    { label: 'Running', value: pending ? '—' : running.length, sub: practice ? 'Simulated containers' : 'Verified processes', accent: 'tertiary', icon: 'play_circle', pulse: running.length > 0 },
     { label: 'Images', value: runtime.loading || registry.loading ? '—' : images, sub: 'Local images', icon: 'layers' },
     { label: 'Healthy', value: pending ? '—' : running.filter((c) => c.health_status === 'healthy').length, sub: 'Passing health checks', icon: 'check_circle', accent: 'tertiary' },
   ];
@@ -166,7 +171,7 @@ export default function DashboardPage() {
             ))}
           </div>
         </header>
-        {!visible.length && <p className="py-8 text-sm text-[#c2c6d6]">{pending || (showStopped ? 'No stopped Docker containers.' : 'No live containers. Select Run Container to launch one.')}</p>}
+        {!visible.length && <p className="py-8 text-sm text-[#c2c6d6]">{pending || (showStopped ? 'No stopped containers.' : 'No running containers. Select Run Container to launch one.')}</p>}
         <ul className="divide-y divide-[#353437]">
           {visible.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-4 py-5">
@@ -188,7 +193,7 @@ export default function DashboardPage() {
               </div>
               <fieldset disabled={!!busy} aria-label={`Manage ${c.name || c.id}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
                 {busy === c.id && <span role="status" className="text-xs text-[#adc6ff]">Updating…</span>}
-                {c.runtime === 'docker' && (
+                {canControl(c) && (
                   <>
                     <RestartPolicy compact value={c.restart} onChange={(value) => control(c, 'policy', value)} />
                     {c.runtime_live ? (
@@ -204,7 +209,7 @@ export default function DashboardPage() {
                     )}
                   </>
                 )}
-                {(c.runtime !== 'docker' || stoppedStates.includes(c.status)) && (
+                {(!canControl(c) || stoppedStates.includes(c.status)) && (
                   <Action icon="delete" danger onClick={() => {
                     setSelected(c);
                     setDeleteError('');

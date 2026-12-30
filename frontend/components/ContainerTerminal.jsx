@@ -121,7 +121,7 @@ export default function ContainerTerminal({ container, onClose }) {
       </div>
       <footer className="flex justify-between border-t border-[#353437] px-4 py-3 text-xs text-[#c2c6d6]">
         <span role="status" className={state === 'Connected' ? 'text-[#4cd7f6]' : ''}>{state}</span>
-        <span className="font-mono">Docker · {id}</span>
+        <span className="font-mono">{process.env.NEXT_PUBLIC_PRACTICE === 'true' ? 'Practice' : 'Docker'} · {id}</span>
       </footer>
     </dialog>
   );

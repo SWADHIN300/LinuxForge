@@ -268,7 +268,9 @@ export default function RegistryPage() {
               <div className="flex items-start justify-between mb-8">
                 <div>
                   <h2 className="text-2xl font-bold font-['Space_Grotesk'] mb-1 text-[#e5e1e4]">Create Image</h2>
-                  <p className="text-[#c2c6d6] text-sm">Build from a local context folder or import a rootfs tarball.</p>
+                  <p className="text-[#c2c6d6] text-sm">{process.env.NEXT_PUBLIC_PRACTICE === 'true'
+                    ? 'Practice mode saves image details in this browser. Files stay on your device.'
+                    : 'Build from a local context folder or import a rootfs tarball.'}</p>
                 </div>
                 <button onClick={resetModal} className="text-[#8c909f] hover:text-[#e5e1e4]"><span className="material-symbols-outlined">close</span></button>
               </div>

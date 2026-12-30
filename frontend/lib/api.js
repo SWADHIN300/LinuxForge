@@ -1,21 +1,7 @@
-const RAW_BASE =
-  (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_BASE_URL) ||
-  '/api';
-
-const BASE = RAW_BASE.replace(/\/+$/, '');
-
-function apiUrl(path) {
-  return `${BASE}${path}`;
-}
-
 async function request(url, options = {}) {
-  if (process.env.NEXT_PUBLIC_FRONTEND_ONLY === 'true') {
-    if (options.method && options.method !== 'GET') {
-      throw new Error('This action requires a connected LinuxForge engine.');
-    }
-    if (url === '/network') return { containers: [] };
-    if (url === '/dns') return { entries: [] };
-    return [];
+  if (process.env.NEXT_PUBLIC_PRACTICE === 'true') {
+    const { practiceRequest } = await import('./practice.mjs');
+    return practiceRequest(url, options);
   }
   const headers = { ...options.headers };
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -24,7 +10,7 @@ async function request(url, options = {}) {
     headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(apiUrl(url), {
+  const res = await fetch('/api' + url, {
     ...options,
     headers,
   });
