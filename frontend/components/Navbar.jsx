@@ -24,15 +24,18 @@ const NAV_ITEMS = [
 
 const EXPANDED_W  = 256; // px
 const COLLAPSED_W = 64;  // px
+const docs = { href: '/docs', icon: 'menu_book', label: 'Documentation' };
 
 /* ─── Single nav link — hides label when collapsed ───────────────── */
 function SideNavLink({ href, icon, label, active, collapsed }) {
   return (
     <Link
       href={href}
+      aria-label={label}
+      aria-current={active ? 'page' : undefined}
       title={collapsed ? label : undefined}
       className={`lf-nav-item${active ? ' active' : ''} ${collapsed ? 'justify-center px-0' : ''}`}
-      style={{ transition: 'padding 0.25s ease' }}
+      style={{ transition: 'padding 0.25s ease', paddingInline: collapsed ? 0 : undefined, gap: collapsed ? 0 : undefined }}
     >
       <span
         className="material-symbols-outlined text-[20px] shrink-0"
@@ -73,7 +76,7 @@ export default function Sidebar() {
   return (
     <>
       {/* ── Fixed Top Header ──────────────────────────────────────── */}
-      <header className="lf-header">
+      <header className="lf-header" style={pathname === docs.href ? { backgroundColor: 'var(--background)' } : undefined}>
         <div className="flex items-center gap-6">
           {/* Mobile hamburger */}
           <button
@@ -130,7 +133,7 @@ export default function Sidebar() {
 
       {/* ── Fixed Left Sidebar (desktop) ──────────────────────────── */}
       <aside
-        className="lf-sidebar hidden md:flex overflow-hidden"
+        className="lf-sidebar hidden md:flex"
         style={{
           width: collapsed ? `${COLLAPSED_W}px` : `${EXPANDED_W}px`,
           transition: 'width 0.25s cubic-bezier(0.4,0,0.2,1)',
@@ -212,30 +215,8 @@ export default function Sidebar() {
 
         {/* Bottom links */}
         <div className="mt-4 pt-4 border-t border-[#353437] space-y-0.5">
-          {[
-            { icon: 'menu_book', label: 'Documentation' },
-            { icon: 'support_agent', label: 'Support' },
-          ].map(({ icon, label }) => (
-            <a
-              key={label}
-              href="#"
-              title={collapsed ? label : undefined}
-              className={`lf-nav-item ${collapsed ? 'justify-center px-0' : ''}`}
-              style={{ transition: 'padding 0.25s ease' }}
-            >
-              <span className="material-symbols-outlined text-[20px] shrink-0">{icon}</span>
-              <span
-                className="font-['Inter'] font-medium text-sm whitespace-nowrap overflow-hidden"
-                style={{
-                  maxWidth: collapsed ? '0px' : '180px',
-                  opacity: collapsed ? 0 : 1,
-                  transition: 'max-width 0.25s ease, opacity 0.2s ease',
-                }}
-              >
-                {label}
-              </span>
-            </a>
-          ))}
+          <SideNavLink {...docs} active={pathname === docs.href} collapsed={collapsed} />
+          <SideNavLink href="#" icon="support_agent" label="Support" collapsed={collapsed} />
         </div>
       </aside>
 
@@ -252,7 +233,7 @@ export default function Sidebar() {
               <p className="text-zinc-600 text-[11px] font-mono mt-0.5">v4.2.0-stable</p>
             </div>
             <nav className="flex-1 space-y-0.5">
-              {NAV_ITEMS.map((item) => (
+              {[...NAV_ITEMS, docs].map((item) => (
                 <div key={item.href} onClick={() => setMobileOpen(false)}>
                   <SideNavLink
                     href={item.href}

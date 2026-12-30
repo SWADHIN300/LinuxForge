@@ -1,6 +1,17 @@
 # LinuxForge
 
-LinuxForge is a local container engine written in C, with a command-line interface and a web dashboard. You can build an image from a directory, start a container, inspect its resource usage, commit its filesystem to a new image, and recover a checkpoint. The engine runs on Linux, including Ubuntu under WSL2.
+LinuxForge is a web dashboard and a command-line tool for managing containers on a Linux or WSL2 host. The website runs on Next.js, React and Tailwind CSS. A Node.js and Express API connects it to a C engine that runs programs and keeps their files on the host.
+
+**New here?** Follow the [quick start](#quick-start), then open **Documentation** in the dashboard at [localhost:3000/docs](http://localhost:3000/docs). For a walkthrough without installing anything, read the [website guide](frontend/README.md).
+
+[Website workflow](#website-workflow) · [Architecture](#how-the-pieces-fit-together) · [Deployment](frontend/README.md#connect-a-hosted-dashboard) · [HTTP API](#http-api) · [Tests](#verification)
+
+## Website workflow
+
+1. **Choose an image.** An image is a saved set of files and startup settings. In **Container Registry**, choose an existing image or select **Create Image** to build from a directory on the engine host or upload an archive.
+2. **Launch a container.** Open **Dashboard → Run Container**, select the image, optionally enter a name and command, and select **Launch Container**. A container is an instance of that image. Only instances with a verified Linux process appear on the dashboard.
+3. **Check the result.** Read **Logs Viewer** for messages, **Performance** for CPU and memory use, and **Health Monitor** for configured checks. A saved simulation has no process. Use `./mycontainer_linux commit ls` in the repository root to see every local record.
+4. **Save your work.** Use **Container Commit** to make a reusable image or **Checkpoints** to save files and configuration for recovery. Restoring a checkpoint creates a new ID without starting a process.
 
 ## What makes LinuxForge different
 
@@ -21,7 +32,7 @@ make
 ./mycontainer_linux image ls --json
 ```
 
-The build produces `mycontainer_linux`. Run engine commands from the repository root to see the same registry and containers as the dashboard. The checkout includes sample images and runtime records, so a fresh clone can already have entries.
+The build produces `mycontainer_linux`. Run engine commands from the repository root to see the same registry and containers as the dashboard. The checkout includes sample images and a checkpoint. A fresh checkout shows zero live containers.
 
 **2. Start the API in one terminal.**
 
@@ -43,7 +54,7 @@ Open the [dashboard](http://localhost:3000). To check the services separately, o
 
 For a production frontend build, run `npm run build` and `npm start` from `frontend/` with the API running separately.
 
-For the hosted frontend, Vercel builds the GitHub `main` branch with **Root Directory** set to `frontend` and the **Next.js** framework preset. Leave `API_BASE_URL` and `NEXT_PUBLIC_API_BASE_URL` unset for the frontend-only preview.
+For a hosted frontend, follow [Connect a hosted dashboard](frontend/README.md#connect-a-hosted-dashboard). Vercel can serve the interface in preview mode while the Linux engine is offline.
 
 ## Run a foreground container from a directory
 
@@ -130,6 +141,7 @@ The default setup needs two servers: Express and Next.js. Express imports the br
 | `PORT` (backend) | Express listening port. Defaults to `3001`. |
 | `API_BASE_URL` (frontend) | Backend origin used by Next.js for the `/api` and `/exports` rewrites. Defaults to `http://localhost:3001`. Set before building for production. |
 | `NEXT_PUBLIC_API_BASE_URL` | Browser API base. Defaults to the same-origin `/api`. |
+| `DASHBOARD_AUTH_SHA256` | Optional server-side SHA-256 digest of the full HTTP Basic Authorization header. Enables the Next.js sign-in challenge. Direct requests to Express bypass that challenge. |
 | `MYCONTAINER_BINARY` | Override the executable selected by the bridge. It prefers the locally built `mycontainer_linux`. |
 | `MYCONTAINER_SOCKET` / `MYCONTAINER_NO_SOCKET` | Override `/tmp/mycontainer.sock` or set `MYCONTAINER_NO_SOCKET=1` to use direct execution. |
 
@@ -164,7 +176,7 @@ curl -sS http://localhost:3001/api/containers/run \
 | Check | Command | What it covers |
 | --- | --- | --- |
 | Engine smoke suite | `make test-all` | Builds the engine and exercises images, logs, stats, health, stacks, DNS, network state, and logical checkpoint recovery. It creates runtime data and replaces the named smoke checkpoint. Use a disposable checkout for this suite. |
-| JSON regressions | `make test-json` | Checks large log and stats responses, quoted network names, and skipped health probes using temporary fixtures. |
+| JSON regressions | `make test-json` | Checks live container filtering, deletion, large log and stats responses, quoted network names, and skipped health probes using temporary fixtures. |
 | Foreground containment | `make && sudo make test-contained` | Builds a temporary rootfs and checks real namespaces, ID maps, capabilities, seccomp, mounts, cgroup limits, argv, signal handling, exit codes, and cleanup. |
 | Frontend | `cd frontend && npm run lint && npm run build` | Lints the dashboard and creates the Next.js production build after dependencies are installed. |
 | Live WSL2 integration | `make && sudo bash test_live_wsl.sh` | Uses private mount, PID, and network namespaces. Checks firewall creation, repeat initialization, cleanup, a live process dump, and recovery of a value held in memory. Requires CRIU, iproute2, iptables, Bash, Python 3, and `unshare`. |
