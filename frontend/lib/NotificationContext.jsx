@@ -12,29 +12,7 @@ const NotificationContext = createContext({
 let nextId = 1;
 
 export function NotificationProvider({ children }) {
-  const [notifications, setNotifications] = useState([
-    {
-      id: nextId++,
-      icon: '✅',
-      message: 'web-01 health check passed',
-      time: '2 minutes ago',
-      read: false,
-    },
-    {
-      id: nextId++,
-      icon: '💾',
-      message: 'Committed a3f9c2 → myapp:v2',
-      time: '15 minutes ago',
-      read: false,
-    },
-    {
-      id: nextId++,
-      icon: '🔴',
-      message: 'db-01 health check failed',
-      time: '1 hour ago',
-      read: true,
-    },
-  ]);
+  const [notifications, setNotifications] = useState([]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 

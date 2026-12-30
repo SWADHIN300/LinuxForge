@@ -71,7 +71,7 @@ int commit_container(const char *container_id,
  * If json_output is non-zero, print JSON.
  * Returns 0 on success.
  */
-int commit_list_containers(int json_output);
+int commit_list_containers(int json_output, int live_only);
 
 /*
  * Show commit history — images that were created from commits.

@@ -189,6 +189,29 @@ static int setup_cgroups_v1(const char *container_id, pid_t pid, const char *cpu
     return 0;
 }
 
+/* Check current membership, since PID numbers can be reused after a restart. */
+int cgroup_has_process(const char *container_id, pid_t pid) {
+    if (pid <= 0 || !container_id || strlen(container_id) != ID_LEN ||
+        strspn(container_id, "0123456789abcdef") != ID_LEN) return 0;
+
+    const char *root = file_exists("/sys/fs/cgroup/cgroup.controllers")
+        ? "/sys/fs/cgroup/mycontainer" : "/sys/fs/cgroup/cpu/mycontainer";
+    char path[MAX_PATH_LEN];
+    if (format_buffer(path, sizeof(path), "%s/%s/cgroup.procs", root, container_id) != 0)
+        return 0;
+    FILE *members = fopen(path, "r");
+    if (!members) return 0;
+    int current, found = 0;
+    while (fscanf(members, "%d", &current) == 1) {
+        if (current == pid) {
+            found = 1;
+            break;
+        }
+    }
+    fclose(members);
+    return found;
+}
+
 int setup_cgroups(const char *container_id, pid_t pid, const char *cpuset) {
     if (!container_id || pid <= 0) {
         errno = EINVAL;

@@ -79,6 +79,7 @@ static void print_usage(void) {
         "      [--env=KEY=VALUE] [--volume=host:container[:ro|rw]] <command>\n"
         "  rename <id> <new-name>\n"
         "  rm <id> [--json]\n"
+        "  commit ls [--live] [--json]\n"
         "  env <id>\n"
         "  logs <id> [--tail=N|--follow|--clear]\n"
         "  stats <id> [--watch|--history=N]\n"
@@ -206,7 +207,11 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         if (strcmp(argv[2], "ls") == 0 || strcmp(argv[2], "list") == 0) {
-            return commit_list_containers(json_output);
+            int live_only = 0;
+            for (int i = 3; i < argc; i++) {
+                if (strcmp(argv[i], "--live") == 0) live_only = 1;
+            }
+            return commit_list_containers(json_output, live_only);
         }
         if (strcmp(argv[2], "history") == 0) {
             return commit_history(json_output);

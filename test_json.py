@@ -18,6 +18,28 @@ def query(root, *args):
     return json.loads(result.stdout)
 
 
+def check_live(root):
+    root = root / "inventory"
+    fixtures = [
+        ("11111111", "running", 0, "simulated"),
+        ("22222222", "running", os.getpid(), "inactive"),
+        ("33333333", "running", 2147483647, "inactive"),
+        ("44444444", "stopped", 0, "stopped"),
+    ]
+    for cid, status, pid, _ in fixtures:
+        directory = root / "containers" / cid
+        directory.mkdir(parents=True)
+        (directory / "state.json").write_text(json.dumps({"id": cid, "status": status, "pid": pid}))
+    assert query(root, "commit", "ls", "--live") == []
+    assert query(root, "stats", "--all") == []
+    assert not list(root.glob("stats/*.db"))
+    rows = query(root, "commit", "ls")
+    assert all(row["runtime_live"] is False for row in rows)
+    assert {row["id"]: row["status"] for row in rows} == {
+        cid: expected for cid, _, _, expected in fixtures
+    }
+
+
 def check_logs(root):
     restored = root / "containers" / "128c0b57"
     restored.mkdir(parents=True)
@@ -139,6 +161,6 @@ def check_network(root):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        for check in (check_logs, check_stats, check_health, check_network, check_remove):
+        for check in (check_live, check_logs, check_stats, check_health, check_network, check_remove):
             check(root)
             print(f"{check.__name__} passed")

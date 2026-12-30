@@ -7,7 +7,7 @@ import { EngineView, Records } from '@/components/EngineView';
 import { CpuChart, MemoryChart, NetworkChart } from '@/components/StatsChart';
 
 export default function StatsPage() {
-  const sources = useEngineQuery(containersApi.list);
+  const sources = useEngineQuery(containersApi.list, 10000);
   const [selection, setSelection] = useState('');
   const [minutes, setMinutes] = useState(60);
   const id = sources.data?.find((c) => c.id === selection)?.id || sources.data?.[0]?.id;

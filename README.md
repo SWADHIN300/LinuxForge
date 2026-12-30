@@ -5,7 +5,7 @@ LinuxForge is a local container engine written in C, with a command-line interfa
 ## What makes LinuxForge different
 
 - **You can trace a dashboard action down to a Linux system call.** Starting a container sends an HTTP request to Express. A Node.js bridge invokes the C engine, which can create PID, mount, network, IPC, and UTS namespaces, set up cgroups, mount the root filesystem, and apply a seccomp profile before launching the payload.
-- **You can explore the lifecycle as an ordinary user.** When the live runtime is unavailable, LinuxForge still records the container configuration, image, logs, and filesystem layers. Check the `runtime_live` field in the JSON response from `run`. A container can appear as `running` in the inventory with PID `0` in metadata mode. A health probe in that mode returns `skipped`.
+- **You can explore the lifecycle as an ordinary user.** When the live runtime is unavailable, LinuxForge saves a local simulation with status `simulated`, PID `0` and `runtime_live: false`. The dashboard and `./mycontainer_linux commit ls --live` show only containers whose recorded process belongs to the matching LinuxForge cgroup. The dashboard refreshes the list every ten seconds. Use `./mycontainer_linux commit ls` to inspect all saved records, including simulations and inactive containers.
 - **You can inspect the evidence on disk.** A container has its own state file and overlay directories. Images have root filesystem archives and configuration files. Logs and statistics history are readable files. The CLI and dashboard use the same engine and state.
 - **You can test kernel behavior independently.** The WSL integration test creates a disposable network namespace, inspects actual firewall rules, and checks that a process retains a memory-only value across a CRIU dump and restore.
 
@@ -119,7 +119,7 @@ Browser → Next.js dashboard → Express API → Node.js bridge → C engine
 | [simulatorBridge.js](simulatorBridge.js) | Engine argument handling, process execution, JSON responses, and optional Unix socket transport |
 | [backend/src/](backend/src/) | Express routes, uploads, downloadable exports, and API error handling |
 | [frontend/](frontend/) | Next.js 16 App Router, React 19, Tailwind CSS 4, and the dashboard pages |
-| [registry/](registry/), [containers/](containers/), [checkpoints/](checkpoints/) | Local images, per-container runtime records, and saved snapshots |
+| [registry/](registry/), `containers/`, [checkpoints/](checkpoints/) | Local images, per-container runtime records, and saved snapshots |
 | [stacks/](stacks/), [examples/](examples/) | Stack definitions and a Node application build context |
 | `network/`, `logs/`, `stats/` | Engine network state, per-container logs, and resource samples |
 
@@ -149,7 +149,7 @@ All routes below are relative to `/api`. Send JSON request bodies except for arc
 | Commits | `GET /commit`, `POST /commit` with `id`, `name`, `tag`, and optional `description` |
 | Checkpoints | `GET /checkpoints`, `POST /checkpoints/:id` with optional `checkpointDir`, `POST /checkpoints/restore` with `checkpointDir` and `name` |
 
-To remove a container, choose **Delete** in its dashboard row and confirm the name and ID. The CLI equivalent is `./mycontainer_linux rm <id>`. Both remove the container's local files, logs, and statistics while keeping registry images and host volumes. Stop active processes and running stacks first. A simulated container marked running with PID 0 has no live process and can be removed directly if it is outside a stack.
+Stop active processes and running stacks before deleting their records. Once a container leaves the live list, use `./mycontainer_linux commit ls` to find its ID and `./mycontainer_linux rm <id>` to remove its local files, logs and statistics. Registry images and host volumes are kept. Standalone simulations can be removed directly.
 
 For example, launch a container through the API with an explicit command argument array:
 

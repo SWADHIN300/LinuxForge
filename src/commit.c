@@ -46,6 +46,7 @@
 
 #define _GNU_SOURCE
 #include "../include/commit.h"
+#include "../include/cgroups.h"
 #include <fcntl.h>
 
 /* ================================================================
@@ -397,7 +398,7 @@ int commit_container(const char *container_id,
  * LIST CONTAINERS
  * ================================================================ */
 
-int commit_list_containers(int json_output) {
+int commit_list_containers(int json_output, int live_only) {
     if (!dir_exists(CONTAINERS_DIR)) {
         if (json_output) {
             printf("[]\n");
@@ -415,6 +416,7 @@ int commit_list_containers(int json_output) {
     }
 
     ContainerState states[64];
+    int live[64];
     int count = 0;
     struct dirent *entry;
 
@@ -430,9 +432,15 @@ int commit_list_containers(int json_output) {
 
         if (!file_exists(state_path)) continue;
 
-        if (read_container_state(entry->d_name, &states[count]) == 0) {
-            count++;
-        }
+        ContainerState *state = &states[count];
+        if (read_container_state(entry->d_name, state) != 0) continue;
+        live[count] = strcmp(state->id, entry->d_name) == 0 &&
+                      cgroup_has_process(state->id, state->pid);
+        if (live_only && !live[count]) continue;
+        if (live[count]) strcpy(state->status, "running");
+        else if (strcmp(state->status, "running") == 0)
+            strcpy(state->status, state->pid == 0 ? "simulated" : "inactive");
+        count++;
     }
     closedir(dir);
 
@@ -445,6 +453,8 @@ int commit_list_containers(int json_output) {
             json_set(&obj, "id", states[i].id);
             json_set(&obj, "name", states[i].name);
             json_set(&obj, "status", states[i].status);
+            json_set_raw(&obj, "runtime_live", live[i] ? "true" : "false");
+            json_set(&obj, "health_status", states[i].health_status);
             json_set(&obj, "image", states[i].image);
             json_set(&obj, "command", states[i].command);
             json_set(&obj, "ip", states[i].ip);

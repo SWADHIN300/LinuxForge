@@ -12,7 +12,7 @@ const LEVEL_STYLE = {
 };
 
 export default function LogsPage() {
-  const sources = useEngineQuery(containersApi.list);
+  const sources = useEngineQuery(containersApi.list, 10000);
   const containers = sources.data || [];
   const [selected, setActive] = useState('');
   const active = containers.find((c) => c.id === selected)?.id || containers[0]?.id;

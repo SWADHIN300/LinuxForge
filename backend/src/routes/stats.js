@@ -1,11 +1,13 @@
 const express = require('express');
+const { liveContainerFilter } = require('../lib/simulator');
 
 const { asyncHandler, run } = require('../lib/http');
 
 const router = express.Router();
 
 router.get('/', asyncHandler(async (_req, res) => {
-    res.json(await run(['stats', '--all', '--json']));
+    const rows = await run(['stats', '--all', '--json']);
+    res.json(rows.filter(await liveContainerFilter()));
 }));
 
 router.get('/:id', asyncHandler(async (req, res) => {

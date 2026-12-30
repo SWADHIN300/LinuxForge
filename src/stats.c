@@ -46,6 +46,7 @@
 
 #define _GNU_SOURCE
 #include "../include/stats.h"
+#include "../include/cgroups.h"
 #include "../include/container.h"
 #include "../include/network.h"
 #include <signal.h>
@@ -163,6 +164,10 @@ static int stats_collect_all_current(int json_output) {
         char timestamp[32];
 
         if (entry->d_name[0] == '.') continue;
+        ContainerState state;
+        if (read_container_state(entry->d_name, &state) != 0 ||
+            strcmp(entry->d_name, state.id) != 0 ||
+            !cgroup_has_process(state.id, state.pid)) continue;
         if (stats_collect(entry->d_name, &stats) != 0) continue;
         stats_save(&stats);
 

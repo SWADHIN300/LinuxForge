@@ -4,11 +4,12 @@ import { useState, useEffect, useRef } from 'react';
 import StatCard from '@/components/StatCard';
 import StatusDot from '@/components/StatusDot';
 import HealthBadge from '@/components/HealthBadge';
-import { containersApi, healthApi, registryApi } from '@/lib/api';
+import { containersApi, registryApi } from '@/lib/api';
+import useEngineQuery from '@/lib/useEngineQuery';
 
 export default function DashboardPage() {
-  const [containers, setContainers] = useState([]);
-  const [healthData, setHealthData]  = useState([]);
+  const inventory = useEngineQuery(containersApi.list, 10000);
+  const containers = (inventory.data || []).filter((c) => c.runtime_live === true);
   const [images, setImages] = useState([]);
   const [runOpen, setRunOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -27,11 +28,6 @@ export default function DashboardPage() {
     cpuset: '',
   });
 
-  const loadContainers = () =>
-    containersApi.list()
-      .then((d) => { if (Array.isArray(d)) setContainers(d); })
-      .catch((err) => setError(err.message));
-
   useEffect(() => {
     const openFromLink = () => {
       if (window.location.hash === '#run-container') {
@@ -41,10 +37,6 @@ export default function DashboardPage() {
     };
     openFromLink();
     window.addEventListener('hashchange', openFromLink);
-    loadContainers();
-    healthApi.all()
-      .then((d) => { if (Array.isArray(d)) setHealthData(d); })
-      .catch((err) => setError(err.message));
     registryApi.list()
       .then((d) => {
         const list = Array.isArray(d) ? d : d?.images || [];
@@ -75,8 +67,10 @@ export default function DashboardPage() {
         ...runForm,
         rootless: runForm.privileged ? false : runForm.rootless,
       });
-      await loadContainers();
-      setNotice(`Container ${result.name || result.id} ${result.runtime_live ? "started" : "created in metadata mode"} from ${runForm.image}.`);
+      inventory.refresh();
+      setNotice(result.runtime_live
+        ? `Started ${result.name || result.id} from ${runForm.image}.`
+        : `No live process started. The engine saved ${result.id} as a local simulation. It won't appear in the live list.`);
       setRunOpen(false);
       setRunForm((prev) => ({
         ...prev,
@@ -99,8 +93,7 @@ export default function DashboardPage() {
     setDeleteError('');
     try {
       await containersApi.remove(selected.id);
-      setContainers((rows) => rows.filter((row) => row.id !== selected.id));
-      setHealthData((rows) => rows.filter((row) => (row.container_id || row.id) !== selected.id));
+      inventory.refresh();
       setError('');
       setNotice(`Deleted container ${selected.name || selected.id}.`);
       deleteDialog.current.close();
@@ -111,8 +104,8 @@ export default function DashboardPage() {
     }
   };
 
-  const running = containers.filter((c) => c.status === 'running');
-  const stopped = containers.filter((c) => c.status !== 'running');
+  const problem = inventory.error || error;
+  const pending = inventory.loading ? 'Checking live containers…' : inventory.error ? 'Live status unavailable' : '';
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -122,7 +115,7 @@ export default function DashboardPage() {
         <div>
           <h1 className="font-['Space_Grotesk'] text-4xl font-bold text-[#e5e1e4] tracking-tight">Dashboard</h1>
           <p className="text-[#c2c6d6] mt-1 text-lg">
-            {running.length} container{running.length !== 1 ? 's' : ''} running
+            {pending || `${containers.length} container${containers.length !== 1 ? 's' : ''} running`}
           </p>
         </div>
         <button onClick={() => setRunOpen(true)} className="bg-gradient-to-r from-[#adc6ff] to-[#4d8eff] text-[#002e6a] font-semibold px-6 py-3 rounded-xl shadow-lg active:scale-95 transition-all flex items-center gap-2">
@@ -130,20 +123,20 @@ export default function DashboardPage() {
         </button>
       </header>
 
-      {(error || notice) && (
-        <div className={`rounded-xl border px-5 py-4 text-sm ${error ? 'border-[#ffb4ab]/30 bg-[#93000a]/10 text-[#ffdad6]' : 'border-[#4cd7f6]/20 bg-[#009eb9]/10 text-[#e6f7ff]'}`}>
-          {error || notice}
+      {(problem || notice) && (
+        <div className={`rounded-xl border px-5 py-4 text-sm ${problem ? 'border-[#ffb4ab]/30 bg-[#93000a]/10 text-[#ffdad6]' : 'border-[#4cd7f6]/20 bg-[#009eb9]/10 text-[#e6f7ff]'}`}>
+          {problem || notice}
         </div>
       )}
 
       {/* ── Row 1: Primary Stat Cards ───────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
         <StatCard
           label="Running"
-          value={String(running.length).padStart(2, '0')}
-          sub="Recorded by the engine"
+          value={pending ? '—' : String(containers.length).padStart(2, '0')}
+          sub="Verified by Linux"
           accent="tertiary"
-          pulse
+          pulse={containers.length > 0}
         />
         <StatCard
           label="Images"
@@ -153,15 +146,8 @@ export default function DashboardPage() {
           accent="none"
         />
         <StatCard
-          label="Stopped"
-          value={stopped.length}
-          sub="Containers"
-          icon="lan"
-          accent="none"
-        />
-        <StatCard
           label="Healthy"
-          value={healthData.filter((entry) => entry.status === "healthy").length}
+          value={pending ? '—' : containers.filter((c) => c.health_status === 'healthy').length}
           sub="Containers passing health checks"
           icon="check_circle"
           accent="tertiary"
@@ -187,7 +173,7 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="text-sm">
-                    {[...running, ...stopped].map((c) => (
+                    {containers.map((c) => (
                       <tr key={c.id} className="group hover:bg-[#2a2a2c] transition-colors">
                         <td className="py-3 pr-2 font-mono break-all">
                           <div className="text-[#adc6ff]">{c.name || c.id}</div>
@@ -219,7 +205,7 @@ export default function DashboardPage() {
                         </td>
                       </tr>
                     ))}
-                    {!containers.length && <tr><td colSpan={4} className="py-4 text-[#8c909f]">No containers.</td></tr>}
+                    {!containers.length && <tr><td colSpan={4} className="py-4 text-[#8c909f]">{pending || 'No live containers.'}</td></tr>}
                   </tbody>
                 </table>
               </div>
@@ -238,7 +224,7 @@ export default function DashboardPage() {
                 <div key={c.id}><div className="text-xs text-[#8c909f]">{c.created_at}</div>
                   <p className="text-sm">Created {c.name || c.id} from {c.image || 'rootfs'}</p></div>
               ))}
-              {!containers.length && <p className="text-sm text-[#8c909f]">No recent containers.</p>}
+              {!containers.length && <p className="text-sm text-[#8c909f]">{pending || 'No recent activity from live containers.'}</p>}
             </div>
           </section>
 
@@ -246,10 +232,11 @@ export default function DashboardPage() {
           <section className="bg-[#1c1b1d] rounded-xl p-8 border border-[#424754]/10">
             <h3 className="font-['Space_Grotesk'] text-xl font-bold text-[#e5e1e4] mb-5">Health Status</h3>
             <div className="space-y-2">
-              {healthData.map((c, i) => (
-                <div key={i} className="flex items-center justify-between px-3 py-2.5 rounded-lg bg-[#201f22]">
-                  <span className="text-sm font-mono text-[#adc6ff]">{c.name || c.container_id || c.id}</span>
-                  <HealthBadge status={c.health_status || c.status || 'unknown'} />
+              {!containers.length && <p className="text-sm text-[#8c909f]">{pending || 'No live containers to check.'}</p>}
+              {containers.map((c) => (
+                <div key={c.id} className="flex items-center justify-between px-3 py-2.5 rounded-lg bg-[#201f22]">
+                  <span className="text-sm font-mono text-[#adc6ff]">{c.name || c.id}</span>
+                  <HealthBadge status={c.health_status || 'unknown'} />
                 </div>
               ))}
             </div>

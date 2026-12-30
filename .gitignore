@@ -27,6 +27,8 @@ Thumbs.db
 .idea/
 
 # Runtime data
+/containers/
+/stacks/*.state.json
 *.log
 logs/*.log
 stats/*.db

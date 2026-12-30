@@ -252,7 +252,13 @@ const registry = {
 };
 
 const commit = {
-    containers: () => run(['commit', 'ls', '--json']),
+    containers: async () => {
+        const rows = await run(['commit', 'ls', '--live', '--json']);
+        if (rows.some(row => row.runtime_live !== true)) {
+            throw new Error('Rebuild the LinuxForge engine to verify live containers.');
+        }
+        return rows;
+    },
     create: (id, name, tag, description = '') => {
         const argv = ['commit', id, `${name}:${tag}`];
         if (description) {

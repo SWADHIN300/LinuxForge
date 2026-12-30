@@ -15,7 +15,7 @@ const registryRoute = require('./routes/registry');
 const containersRoute = require('./routes/containers');
 
 const app = express();
-const { bridge } = require('./lib/simulator');
+const { bridge, liveContainerFilter } = require('./lib/simulator');
 const { asyncHandler } = require('./lib/http');
 const exportsDir = path.join(__dirname, '..', 'exports');
 
@@ -38,7 +38,12 @@ app.use('/api/checkpoints', checkpointsRoute);
 app.use('/api/registry', registryRoute);
 
 app.get('/api/network', asyncHandler(async (_req, res) => {
-    res.json(await bridge.network.topology());
+    const topology = await bridge.network.topology();
+    const isLive = await liveContainerFilter();
+    topology.containers = topology.containers.filter(isLive).map(row => ({
+        ...row, connected_to: row.connected_to.filter(isLive),
+    }));
+    res.json(topology);
 }));
 
 app.get('/api/commit', asyncHandler(async (_req, res) => {

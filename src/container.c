@@ -680,13 +680,13 @@ int container_remove(const char *id, int json_output) {
         fprintf(stderr, "Invalid container state.\n");
         return 1;
     }
-    /* Metadata-only runs have status running and PID 0. Never signal a saved PID. */
+    /* Legacy simulations can have status running and PID 0. Never signal a saved PID. */
     if (strcmp(status, "created") == 0 ||
         (pid > 0 && (kill((pid_t)pid, 0) == 0 || errno != ESRCH))) {
         fprintf(stderr, "Stop the active container before deleting it.\n");
         return 4;
     }
-    if (stack && *stack && strcmp(status, "running") == 0) {
+    if (stack && *stack && (strcmp(status, "running") == 0 || strcmp(status, "simulated") == 0)) {
         fprintf(stderr, "Stop the container's stack before deleting it.\n");
         return 4;
     }
@@ -1010,7 +1010,7 @@ int container_create(int argc, char *argv[], char *created_id) {
             ip[0] = '\0';
             ipv6[0] = '\0';
         }
-        container_update_state(container_id, "running", 0,
+        container_update_state(container_id, "simulated", 0,
                                strlen(ip) > 0 ? ip : NULL,
                                strlen(ipv6) > 0 ? ipv6 : NULL);
         logs_append_line(container_id,
@@ -1023,7 +1023,7 @@ int container_create(int argc, char *argv[], char *created_id) {
         JsonObject result = {0};
         json_set(&result, "id", container_id);
         json_set(&result, "name", container_name);
-        json_set(&result, "status", "running");
+        json_set(&result, "status", runtime_live ? "running" : "simulated");
         json_set(&result, "image", image ? image : "");
         json_set(&result, "command", command);
         json_set(&result, "ip", ip);
@@ -1035,7 +1035,7 @@ int container_create(int argc, char *argv[], char *created_id) {
             free(output);
         }
     } else {
-        printf("Container %s is running.\n", container_id);
+        printf("Container %s is %s.\n", container_id, runtime_live ? "running" : "simulated");
         printf("  Name:    %s\n", container_name);
         printf("  Mode:    %s\n", privileged ? "privileged" : "rootless");
         printf("  Command: %s\n", command);

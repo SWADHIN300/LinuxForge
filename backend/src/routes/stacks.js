@@ -1,11 +1,14 @@
 const express = require('express');
+const { liveContainerFilter } = require('../lib/simulator');
 
 const { asyncHandler, requireString, run } = require('../lib/http');
 
 const router = express.Router();
 
 router.get('/', asyncHandler(async (_req, res) => {
-    res.json(await run(['stack', 'ls', '--json']));
+    const stacks = await run(['stack', 'ls', '--json']);
+    const isLive = await liveContainerFilter();
+    res.json(stacks.map(stack => ({ ...stack, containers: stack.containers.filter(isLive) })));
 }));
 
 router.post('/up', asyncHandler(async (req, res) => {
@@ -22,7 +25,9 @@ router.post('/down', asyncHandler(async (req, res) => {
 }));
 
 router.get('/:name', asyncHandler(async (req, res) => {
-    res.json(await run(['stack', 'status', req.params.name, '--json']));
+    const stack = await run(['stack', 'status', req.params.name, '--json']);
+    stack.containers = stack.containers.filter(await liveContainerFilter());
+    res.json(stack);
 }));
 
 module.exports = router;
