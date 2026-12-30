@@ -18,6 +18,18 @@ def query(root, *args):
 
 
 def check_logs(root):
+    restored = root / "containers" / "128c0b57"
+    restored.mkdir(parents=True)
+    (restored / "state.json").write_text(json.dumps({"id": restored.name, "status": "restored"}))
+    result = query(root, "logs", restored.name, "--tail=100")
+    assert result == {"container_id": restored.name, "total_lines": 0, "lines": []}
+    assert not (root / "logs" / f"{restored.name}.log").exists()
+
+    missing = subprocess.run(
+        [ENGINE, "logs", "deadbeef", "--json"], cwd=root, capture_output=True, text=True
+    )
+    assert missing.returncode != 0 and "logs not found" in missing.stderr
+
     messages = [f'{i}\t"quoted" \\ text' for i in range(173)]
     messages[30] += "x" * 2500
     stamp = "2026-01-01T01:02:03Z"

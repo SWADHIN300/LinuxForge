@@ -45,6 +45,7 @@
 
 #define _GNU_SOURCE
 #include "../include/logs.h"
+#include "../include/container.h"
 
 #include <fcntl.h>
 #include <signal.h>
@@ -184,12 +185,17 @@ int logs_read(const char *container_id, int tail_lines, int json_output) {
 
     if (!container_id) return -1;
     if (logs_get_path(container_id, path, sizeof(path)) != 0) return -1;
-    if (!file_exists(path)) {
-        fprintf(stderr, "Error: logs not found for %s\n", container_id);
-        return -1;
-    }
-
     data = read_file(path);
+    if (!data && errno == ENOENT) {
+        // Restored containers and saved inventories can predate their first log.
+        char state_path[MAX_PATH_LEN];
+        if (container_get_state_path(container_id, state_path, sizeof(state_path)) != 0 ||
+            !file_exists(state_path)) {
+            fprintf(stderr, "Error: logs not found for %s\n", container_id);
+            return -1;
+        }
+        data = strdup("");
+    }
     if (!data) {
         fprintf(stderr, "Error: cannot read %s\n", path);
         return -1;
