@@ -805,7 +805,7 @@ int network_inspect(const char *container_id, int json_output) {
  * NETWORK CLEANUP (single container)
  * ================================================================ */
 
-int network_cleanup(const char *container_id) {
+static int remove_connection(const char *container_id, int cleanup_veth) {
     if (!container_id) return -1;
 
     NetworkState state;
@@ -819,14 +819,17 @@ int network_cleanup(const char *container_id) {
 
     const NetConnection *c = &state.connections[idx];
 
-    /* Delete veth pair (deleting one end removes both) */
-    char cmd[MAX_CMD_LEN];
-    snprintf(cmd, sizeof(cmd),
-             "ip link delete %s 2>/dev/null", c->veth_host);
-    if (system(cmd) != 0) {
+    if (!cleanup_veth && strcmp(c->container_id, container_id) != 0) return 0;
+    if (cleanup_veth) {
+        /* Delete veth pair (deleting one end removes both) */
+        char cmd[MAX_CMD_LEN];
         snprintf(cmd, sizeof(cmd),
-                 "ip link delete %s 2>/dev/null", c->veth_container);
-        system(cmd);
+                 "ip link delete %s 2>/dev/null", c->veth_host);
+        if (system(cmd) != 0) {
+            snprintf(cmd, sizeof(cmd),
+                     "ip link delete %s 2>/dev/null", c->veth_container);
+            system(cmd);
+        }
     }
 
     /* Remove this container from other containers' connected_to lists */
@@ -856,8 +859,16 @@ int network_cleanup(const char *container_id) {
 
     if (network_write_state(&state) != 0) return -1;
 
-    printf("Cleaned up network for container %s\n", container_id);
+    if (cleanup_veth) printf("Cleaned up network for container %s\n", container_id);
     return 0;
+}
+
+int network_cleanup(const char *container_id) {
+    return remove_connection(container_id, 1);
+}
+
+int network_forget(const char *container_id) {
+    return remove_connection(container_id, 0);
 }
 
 /* ================================================================

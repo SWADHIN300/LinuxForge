@@ -30,6 +30,7 @@ int container_monitor(const char *container_id);
 int should_restart(const char *container_id, int exit_status);
 int restart_container(const char *container_id);
 int container_rename(const char *container_id, const char *new_name, int json_output);
+int container_remove(const char *container_id, int json_output);
 
 int container_load_state_json(const char *container_id, JsonObject *obj);
 int container_save_state_json(const char *container_id, const JsonObject *obj);

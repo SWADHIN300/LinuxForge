@@ -104,6 +104,9 @@ int network_list(int json_output);
  */
 int network_cleanup(const char *container_id);
 
+/* Drop a saved connection by exact ID without touching host interfaces. */
+int network_forget(const char *container_id);
+
 /*
  * Destroy the entire network setup.
  * Deletes bridge, removes iptables rules, clears state.

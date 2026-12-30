@@ -13,9 +13,11 @@
 #include "../include/network.h"
 #include "../include/registry.h"
 #include "../include/security.h"
+#include "../include/stats.h"
 #include "../include/volume.h"
 
 #include <fcntl.h>
+#include <limits.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
@@ -634,6 +636,71 @@ int container_rename(const char *container_id, const char *new_name, int json_ou
         printf("Renamed %s -> %s\n", container_id, new_name);
     }
 
+    return 0;
+}
+
+static int remove_history_file(const char *dir, const char *id, const char *suffix) {
+    char path[MAX_PATH_LEN];
+    struct stat st;
+    if (lstat(dir, &st) != 0) return errno == ENOENT ? 0 : -1;
+    if (!S_ISDIR(st.st_mode) ||
+        format_buffer(path, sizeof(path), "%s/%s%s", dir, id, suffix) != 0) return -1;
+    if (unlink(path) != 0 && errno != ENOENT) return -1;
+    return 0;
+}
+
+/* Exit 3 means missing and 4 means busy for the dashboard bridge. */
+int container_remove(const char *id, int json_output) {
+    JsonObject state;
+    struct stat st;
+    char dir[MAX_PATH_LEN], path[MAX_PATH_LEN];
+    if (!id || strlen(id) != ID_LEN || strspn(id, "0123456789abcdef") != ID_LEN) {
+        fprintf(stderr, "Invalid container ID.\n");
+        return 1;
+    }
+    /* Only use engine-owned paths. Never remove a rootfs or volume path from JSON. */
+    if (format_buffer(dir, sizeof(dir), "%s/%s", CONTAINERS_DIR, id) != 0 ||
+        container_get_state_path(id, path, sizeof(path)) != 0) return 1;
+    if (lstat(CONTAINERS_DIR, &st) != 0 || !S_ISDIR(st.st_mode) ||
+        lstat(dir, &st) != 0 || !S_ISDIR(st.st_mode) ||
+        lstat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        fprintf(stderr, "Container not found.\n");
+        return 3;
+    }
+    if (container_load_state_json(id, &state) != 0) return 1;
+    const char *saved_id = json_get(&state, "id");
+    const char *status = json_get(&state, "status");
+    const char *stack = json_get(&state, "stack_name");
+    const char *pid_text = json_get(&state, "pid");
+    const char *ip = json_get(&state, "ip");
+    char *end;
+    long pid = pid_text ? strtol(pid_text, &end, 10) : -1;
+    if (!saved_id || strcmp(saved_id, id) != 0 || !status ||
+        pid < 0 || pid > INT_MAX || end == pid_text || *end) {
+        fprintf(stderr, "Invalid container state.\n");
+        return 1;
+    }
+    /* Metadata-only runs have status running and PID 0. Never signal a saved PID. */
+    if (strcmp(status, "created") == 0 ||
+        (pid > 0 && (kill((pid_t)pid, 0) == 0 || errno != ESRCH))) {
+        fprintf(stderr, "Stop the active container before deleting it.\n");
+        return 4;
+    }
+    if (stack && *stack && strcmp(status, "running") == 0) {
+        fprintf(stderr, "Stop the container's stack before deleting it.\n");
+        return 4;
+    }
+    if ((file_exists(NETWORK_STATE) && network_forget(id) != 0) ||
+        remove_history_file(LOGS_DIR, id, ".log") != 0 ||
+        remove_history_file(LOGS_DIR, id, ".log.1") != 0 ||
+        remove_history_file(STATS_DIR, id, ".db") != 0 ||
+        rmdir_recursive(dir) != 0) {
+        fprintf(stderr, "Failed to remove container data.\n");
+        return 1;
+    }
+    if (ip && *ip) dns_update_hosts(NULL);
+    if (json_output) printf("{\"success\":true,\"container_id\":\"%s\"}\n", id);
+    else printf("Removed container %s\n", id);
     return 0;
 }
 

@@ -9,6 +9,20 @@ router.get('/', asyncHandler(async (_req, res) => {
     res.json(await bridge.commit.containers());
 }));
 
+router.delete('/:id', asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!/^[0-9a-f]{8}$/.test(id)) {
+        return res.status(400).json({ error: 'Invalid container ID.' });
+    }
+    try {
+        res.json(await bridge.containers.remove(id));
+    } catch (err) {
+        if (err.code === 3) err.status = 404;
+        if (err.code === 4) err.status = 409;
+        throw err;
+    }
+}));
+
 router.post('/run', asyncHandler(async (req, res) => {
     const image = requireString(req.body && req.body.image, 'image');
     const command = req.body.command ?? '';

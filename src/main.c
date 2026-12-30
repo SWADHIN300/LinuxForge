@@ -78,6 +78,7 @@ static void print_usage(void) {
         "      [--restart=<no|always|on-failure>] [--security=<profile>]\n"
         "      [--env=KEY=VALUE] [--volume=host:container[:ro|rw]] <command>\n"
         "  rename <id> <new-name>\n"
+        "  rm <id> [--json]\n"
         "  env <id>\n"
         "  logs <id> [--tail=N|--follow|--clear]\n"
         "  stats <id> [--watch|--history=N]\n"
@@ -129,6 +130,13 @@ int main(int argc, char *argv[]) {
     json_output = has_json_flag(argc, argv);
 
     if (strcmp(argv[1], "run") == 0) return run_container(argc, argv);
+    if (strcmp(argv[1], "rm") == 0) {
+        if (argc != 3 && !(argc == 4 && strcmp(argv[3], "--json") == 0)) {
+            fprintf(stderr, "Usage: mycontainer rm <id> [--json]\n");
+            return 1;
+        }
+        return container_remove(argv[2], json_output);
+    }
     if (strcmp(argv[1], "contained") == 0) return contained_cmd(argc - 1, argv + 1);
     if (strcmp(argv[1], "logs") == 0) return logs_cmd(argc, argv);
     if (strcmp(argv[1], "stats") == 0) return stats_cmd(argc, argv);

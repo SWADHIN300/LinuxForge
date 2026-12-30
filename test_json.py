@@ -1,5 +1,6 @@
 """Regression checks for the engine's dashboard-facing JSON commands."""
 import json
+import os
 import subprocess
 import tempfile
 import time
@@ -64,6 +65,62 @@ def check_health(root):
     assert not (container / "health_history.jsonl").exists()
 
 
+def check_remove(root):
+    root = root / "removal"
+    container = root / "containers" / CONTAINER
+    container.mkdir(parents=True)
+    neighbor = root / "containers" / "128c0b57"
+    neighbor.mkdir()
+    (neighbor / "state.json").write_text(json.dumps({"id": neighbor.name, "status": "stopped", "pid": 0}))
+    state = container / "state.json"
+    sentinel = root / "host-data"
+    sentinel.write_text("preserve me")
+    (container / "volume").symlink_to(sentinel)
+    (container / "rootfs").mkdir()
+    (container / "rootfs" / "file").write_text("temporary")
+    log = root / "logs" / f"{CONTAINER}.log"
+    log.parent.mkdir()
+    log.write_text("current log")
+    rotated = log.with_suffix(".log.1")
+    rotated.write_text("old log")
+    stats = root / "stats" / f"{CONTAINER}.db"
+    stats.parent.mkdir()
+    stats.touch()
+    network = root / "network" / "state.json"
+    network.parent.mkdir()
+    network.write_text(json.dumps({"connections": [
+        {"container_id": CONTAINER, "connected_to": ["128c0b57"]},
+        {"container_id": "128c0b57", "connected_to": [CONTAINER]},
+    ]}))
+
+    def reject(identifier, code):
+        result = subprocess.run([ENGINE, "rm", identifier, "--json"], cwd=root, capture_output=True)
+        assert result.returncode == code, result.stderr
+
+    saved = {"id": CONTAINER, "status": "running", "pid": os.getpid(), "rootfs": str(sentinel)}
+    state.write_text(json.dumps(saved))
+    reject(CONTAINER, 4)
+    state.write_text(json.dumps({**saved, "pid": 0, "stack_name": "test"}))
+    reject(CONTAINER, 4)
+    reject("../other", 1)
+    reject("deadbeef", 3)
+    state.write_text(json.dumps({**saved, "pid": 0, "id": "deadbeef"}))
+    reject(CONTAINER, 1)
+    assert all(file.exists() for file in (state, log, rotated, stats))
+
+    state.write_text(json.dumps({**saved, "pid": 0}))
+    assert query(root, "rm", CONTAINER) == {"success": True, "container_id": CONTAINER}
+    assert not any(file.exists() for file in (container, log, rotated, stats))
+    assert sentinel.read_text() == "preserve me"
+    assert [row["id"] for row in query(root, "commit", "ls")] == ["128c0b57"]
+    remaining = query(root, "network", "ls")["containers"]
+    assert len(remaining) == 1 and remaining[0]["container_id"] == "128c0b57"
+    assert remaining[0]["connected_to"] == []
+    reject(CONTAINER, 3)
+    assert query(root, "rm", neighbor.name)["success"]
+    assert query(root, "commit", "ls") == []
+
+
 def check_network(root):
     network = root / "network"
     network.mkdir()
@@ -82,6 +139,6 @@ def check_network(root):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        for check in (check_logs, check_stats, check_health, check_network):
+        for check in (check_logs, check_stats, check_health, check_network, check_remove):
             check(root)
             print(f"{check.__name__} passed")

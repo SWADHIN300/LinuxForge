@@ -45,6 +45,7 @@ const api = {
 /* ── containers (reuses commit ls) ── */
 export const containersApi = {
   list: () => api.get('/containers'),
+  remove: (id) => api.delete(`/containers/${encodeURIComponent(id)}`),
   run: (payload) => api.post('/containers/run', payload),
 };
 

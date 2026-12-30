@@ -265,6 +265,7 @@ const commit = {
 };
 
 const containers = {
+    remove: (id) => run(['rm', id, '--json']),
     run: ({ name, image, rootless = true, privileged = false, cpuset, command }) => {
         const argv = ['run'];
         const commandArgs = [];

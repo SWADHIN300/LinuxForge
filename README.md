@@ -139,7 +139,7 @@ All routes below are relative to `/api`. Send JSON request bodies except for arc
 
 | Area | Routes |
 | --- | --- |
-| Availability and containers | `GET /healthz`, `GET /containers`, `POST /containers/run` |
+| Availability and containers | `GET /healthz`, `GET /containers`, `POST /containers/run`, `DELETE /containers/:id` |
 | Logs | `GET /logs`, `GET /logs/:id?tail=10`, `DELETE /logs/:id` |
 | Statistics and health | `GET /stats`, `GET /stats/:id`, `GET /stats/:id?history=60` (minutes), `GET /health`, `GET /health/:id`, `POST /health/:id/run` |
 | Topology, mounts, and profiles | `GET /network`, `GET /dns`, `POST /dns/update`, `GET /volumes`, `GET /volumes/:id`, `GET /security`, `GET /security/:profile` |
@@ -148,6 +148,8 @@ All routes below are relative to `/api`. Send JSON request bodies except for arc
 | Exports and imports | `GET /export/files`, `POST /export/containers/:id`, `POST /export/images/import`, `POST /export/images/import-upload`. Download generated files at `/exports/<filename>`. |
 | Commits | `GET /commit`, `POST /commit` with `id`, `name`, `tag`, and optional `description` |
 | Checkpoints | `GET /checkpoints`, `POST /checkpoints/:id` with optional `checkpointDir`, `POST /checkpoints/restore` with `checkpointDir` and `name` |
+
+To remove a container, choose **Delete** in its dashboard row and confirm the name and ID. The CLI equivalent is `./mycontainer_linux rm <id>`. Both remove the container's local files, logs, and statistics while keeping registry images and host volumes. Stop active processes and running stacks first. A simulated container marked running with PID 0 has no live process and can be removed directly if it is outside a stack.
 
 For example, launch a container through the API with an explicit command argument array:
 

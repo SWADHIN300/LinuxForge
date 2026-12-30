@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import StatCard from '@/components/StatCard';
 import StatusDot from '@/components/StatusDot';
 import HealthBadge from '@/components/HealthBadge';
@@ -12,6 +12,10 @@ export default function DashboardPage() {
   const [images, setImages] = useState([]);
   const [runOpen, setRunOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const deleteDialog = useRef(null);
+  const [selected, setSelected] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [runForm, setRunForm] = useState({
@@ -89,6 +93,24 @@ export default function DashboardPage() {
     }
   };
 
+  const handleDelete = async () => {
+    if (!selected || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await containersApi.remove(selected.id);
+      setContainers((rows) => rows.filter((row) => row.id !== selected.id));
+      setHealthData((rows) => rows.filter((row) => (row.container_id || row.id) !== selected.id));
+      setError('');
+      setNotice(`Deleted container ${selected.name || selected.id}.`);
+      deleteDialog.current.close();
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete container.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const running = containers.filter((c) => c.status === 'running');
   const stopped = containers.filter((c) => c.status !== 'running');
 
@@ -151,50 +173,53 @@ export default function DashboardPage() {
 
         {/* Left 60% — Network Overview + Container Table */}
         <div className="min-w-0 lg:col-span-6 space-y-8">
-          <section className="bg-[#1c1b1d] rounded-xl p-8 border border-[#424754]/10">
-            {/* Running containers table */}
+          <section className="bg-[#1c1b1d] rounded-xl p-4 sm:p-6 border border-[#424754]/10">
             <div>
               <h4 className="text-[11px] font-bold uppercase tracking-widest text-[#8c909f] mb-4">Containers</h4>
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
                     <tr className="text-[11px] text-[#8c909f] border-b border-[#353437] uppercase tracking-widest">
-                      <th className="py-3 font-medium">Name</th>
-                      <th className="py-3 font-medium">Image</th>
-                      <th className="py-3 font-medium">IP address</th>
-                      <th className="py-3 font-medium">Runtime mode</th>
-                      <th className="py-3 font-medium text-right">Status</th>
+                      <th className="py-3 font-medium">Name / Image</th>
+                      <th className="hidden sm:table-cell py-3 font-medium">IP / Mode</th>
+                      <th className="py-3 font-medium">Status</th>
+                      <th className="py-3 font-medium text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="text-sm">
-                    {running.map((c) => (
+                    {[...running, ...stopped].map((c) => (
                       <tr key={c.id} className="group hover:bg-[#2a2a2c] transition-colors">
-                        <td className="py-4 font-mono text-[#adc6ff] flex items-center gap-2">
-                          <StatusDot status="running" />
-                          {c.name}
+                        <td className="py-3 pr-2 font-mono break-all">
+                          <div className="text-[#adc6ff]">{c.name || c.id}</div>
+                          <div className="text-xs text-[#8c909f]">{c.image || 'rootfs'}</div>
+                          <div className="sm:hidden text-xs text-[#8c909f]">{c.ip} {c.runtime_mode}</div>
                         </td>
-                        <td className="py-4 text-[#8c909f]">{c.image}</td>
-                        <td className="py-4 font-mono text-xs text-[#c2c6d6]">{c.ip || '—'}</td>
-                        <td className="py-4 font-mono text-[#c2c6d6]">{c.runtime_mode || "—"}</td>
-                        <td className="py-4 text-right">
-                          <span className="badge">Running</span>
+                        <td className="hidden sm:table-cell py-3 pr-2 font-mono text-xs text-[#c2c6d6]">
+                          <div>{c.ip || '—'}</div>
+                          <div>{c.runtime_mode || '—'}</div>
+                        </td>
+                        <td className="py-3 pr-2">
+                          <span className="inline-flex items-center gap-2 capitalize text-xs text-[#c2c6d6]">
+                            <StatusDot status={c.status} />{c.status || 'unknown'}
+                          </span>
+                        </td>
+                        <td className="py-3 text-right">
+                          <button
+                            aria-label={`Delete ${c.name || c.id}`}
+                            onClick={() => {
+                              setSelected(c);
+                              setDeleteError('');
+                              deleteDialog.current.showModal();
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg p-2 text-xs font-semibold text-[#ffb4ab] hover:bg-[#93000a]/25"
+                          >
+                            <span aria-hidden="true" className="material-symbols-outlined">delete</span>
+                            <span className="hidden sm:inline">Delete</span>
+                          </button>
                         </td>
                       </tr>
                     ))}
-                    {stopped.map((c) => (
-                      <tr key={c.id} className="opacity-40">
-                        <td className="py-4 font-mono text-[#8c909f] flex items-center gap-2">
-                          <StatusDot status="stopped" />
-                          {c.name}
-                        </td>
-                        <td className="py-4 text-[#8c909f]">{c.image}</td>
-                        <td className="py-4 font-mono text-xs text-[#8c909f]">{c.ip || '—'}</td>
-                        <td className="py-4 font-mono text-[#8c909f]">—</td>
-                        <td className="py-4 text-right">
-                          <span className="badge badge-gray">Stopped</span>
-                        </td>
-                      </tr>
-                    ))}
+                    {!containers.length && <tr><td colSpan={4} className="py-4 text-[#8c909f]">No containers.</td></tr>}
                   </tbody>
                 </table>
               </div>
@@ -232,6 +257,28 @@ export default function DashboardPage() {
 
         </div>
       </div>
+
+      <dialog
+        ref={deleteDialog}
+        aria-labelledby="delete-title"
+        aria-describedby="delete-description"
+        onCancel={(event) => { if (deleting) event.preventDefault(); }}
+        onClose={() => setSelected(null)}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[#424754] bg-[#1c1b1d] p-6 text-[#e5e1e4] shadow-2xl backdrop:bg-black/70"
+      >
+        <h2 id="delete-title" className="text-xl font-bold">Delete container?</h2>
+        <p id="delete-description" className="mt-3 text-sm leading-6 text-[#c2c6d6]">
+          This permanently deletes <strong className="break-all text-[#e5e1e4]">{selected?.name || selected?.id}</strong>
+          {selected?.name && ` (${selected.id})`}, its files, logs and statistics. Images and host volumes are kept.
+        </p>
+        {deleteError && <p role="alert" className="mt-3 text-sm text-[#ffb4ab]">{deleteError}</p>}
+        <div className="mt-6 flex justify-end gap-3">
+          <button disabled={deleting} onClick={() => deleteDialog.current.close()} className="rounded-lg border border-[#424754] px-4 py-2 text-sm hover:bg-[#353437]">Cancel</button>
+          <button disabled={deleting} onClick={handleDelete} className="rounded-lg bg-[#ffb4ab] px-4 py-2 text-sm font-bold text-[#690005] hover:bg-[#ffdad6] disabled:opacity-60">
+            {deleting ? 'Deleting…' : 'Delete container'}
+          </button>
+        </div>
+      </dialog>
 
       {runOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
