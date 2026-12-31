@@ -134,13 +134,14 @@ async function owned(id) {
 }
 
 async function list(all) {
+    const abortSignal = AbortSignal.timeout(4000);
     const summaries = await docker.listContainers({
         all, filters: JSON.stringify({ label: [label + '=' + managed] }),
-        abortSignal: AbortSignal.timeout(4000),
+        abortSignal,
     });
     const rows = await Promise.all(summaries.map(async item => {
         try {
-            return describe(await docker.getContainer(item.Id).inspect());
+            return describe(await docker.getContainer(item.Id).inspect({ abortSignal }));
         } catch (err) {
             if (err.statusCode !== 404) throw err;
         }

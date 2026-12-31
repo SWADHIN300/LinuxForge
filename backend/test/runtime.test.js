@@ -42,6 +42,29 @@ test('only liveness is public, including when no key is configured', async () =>
     }
 });
 
+test('inventory distinguishes partial results from a WSL and Docker outage and recovers', async t => {
+    const native = t.mock.method(bridge.commit, 'containers', async () => {
+        throw Object.assign(new Error('WSL timeout'), { code: 'ETIMEDOUT' });
+    });
+    const dockerRows = [{ name: 'app', status: 'exited' }];
+    const managed = t.mock.method(docker, 'list', async all => all ? dockerRows : []);
+    const inventory = () => fetch(origin + '/api/containers?all=1', { headers: { 'x-linuxforge-key': key } });
+    const partial = await inventory();
+    assert.equal(partial.status, 200);
+    assert.equal(partial.headers.get('x-linuxforge-unavailable'), 'native');
+    assert.deepEqual(await partial.json(), dockerRows);
+    managed.mock.mockImplementation(async () => { throw new Error('Docker offline'); });
+    assert.match((await api('containers?all=1', undefined, 503)).error, /WSL timed out/);
+    native.mock.mockImplementation(async () => []);
+    const nativeOnly = await inventory();
+    assert.equal(nativeOnly.headers.get('x-linuxforge-unavailable'), 'docker');
+    assert.deepEqual(await nativeOnly.json(), []);
+    managed.mock.mockImplementation(async () => dockerRows);
+    const recovered = await inventory();
+    assert.equal(recovered.headers.get('x-linuxforge-unavailable'), null);
+    assert.deepEqual(await recovered.json(), dockerRows);
+});
+
 test('validate IDs, policies and launch options before contacting the daemon', async () => {
     await api('containers/main/start', {}, 400);
     await api('containers/deploy', { source: 'https://example.com/project' }, 400);

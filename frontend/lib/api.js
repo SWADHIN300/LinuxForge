@@ -1,4 +1,4 @@
-async function request(url, options = {}) {
+async function request(url, options = {}, onResponse) {
   if (process.env.NEXT_PUBLIC_PRACTICE === 'true') {
     const { practiceRequest } = await import('./practice.mjs');
     return practiceRequest(url, options);
@@ -15,9 +15,14 @@ async function request(url, options = {}) {
     headers,
   });
   if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
+    const body = await res.json().catch(() => ({
+      error: res.status >= 500
+        ? 'The dashboard could not reach the LinuxForge API. Check the backend on port 3001.'
+        : res.statusText,
+    }));
     throw new Error(body.error || `HTTP ${res.status}`);
   }
+  onResponse?.(res);
   if (res.headers.get('content-type')?.includes('application/x-ndjson')) return res.body;
   return res.json();
 }
@@ -58,7 +63,13 @@ const api = {
 export const containersApi = {
   list: async () => (await api.get('/containers')).filter((c) => c.runtime !== 'docker'),
   live: () => api.get('/containers'),
-  inventory: () => api.get('/containers?all=1'),
+  inventory: async () => {
+    let unavailable = null;
+    const rows = await request('/containers?all=1', {}, response => {
+      unavailable = response.headers.get('X-LinuxForge-Unavailable');
+    });
+    return { rows, unavailable };
+  },
   runtime: () => api.get('/containers/runtime'),
   pull: (image, progress, signal) => streamTask('/containers/pull', { image }, 'image', progress, signal),
   deploy: (body, progress, signal) => streamTask('/containers/deploy', body, 'container', progress, signal),

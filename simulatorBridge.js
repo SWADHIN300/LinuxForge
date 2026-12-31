@@ -109,10 +109,12 @@ function normalizePathArg(targetPath) {
 
 function executeDirect(argv) {
     return new Promise((resolve, reject) => {
+        // A stalled WSL startup must not outlast the dashboard proxy on polling reads.
+        const inventory = IS_WINDOWS && argv[1] === 'ls' && ['commit', 'image'].includes(argv[0]);
         const options = {
             cwd: PROJECT_DIR,
             maxBuffer: 1024 * 1024,
-            timeout: 30000,
+            timeout: inventory ? 5000 : 30000,
             windowsHide: true,
         };
 
@@ -120,6 +122,11 @@ function executeDirect(argv) {
         const args = IS_WINDOWS ? ['--cd', toWslPath(PROJECT_DIR), '--exec', binary, ...argv] : argv;
         execFile(IS_WINDOWS ? 'wsl' : BINARY, args, options, (err, stdout, stderr) => {
             if (err) {
+                if (inventory && err.killed) {
+                    return reject(Object.assign(new Error('WSL did not respond within 5 seconds. Check Ubuntu and Docker Desktop.'), {
+                        status: 503, code: 'ETIMEDOUT',
+                    }));
+                }
                 const message = stderr.trim() || (IS_WINDOWS && stdout.trim()) || 'Simulator command failed';
                 return reject(Object.assign(new Error(message), { code: err.code, stderr: stderr.trim() }));
             }

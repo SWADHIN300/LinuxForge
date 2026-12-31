@@ -61,7 +61,10 @@ router.get('/', asyncHandler(async (req, res) => {
         bridge.commit.containers(), docker.list(req.query.all === '1'),
     ]);
     if (native.status === 'rejected' && managed.status === 'rejected') {
-        return res.status(503).json({ error: 'Neither LinuxForge nor Docker is reachable.' });
+        const error = native.reason?.code === 'ETIMEDOUT'
+            ? 'WSL timed out and Docker is unavailable. Check Ubuntu and Docker Desktop.'
+            : 'Neither the LinuxForge engine nor Docker is reachable. Check both services.';
+        return res.status(503).json({ error });
     }
     if (native.status === 'rejected' || managed.status === 'rejected') {
         res.set('X-LinuxForge-Unavailable', native.status === 'rejected' ? 'native' : 'docker');

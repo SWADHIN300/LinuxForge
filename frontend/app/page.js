@@ -43,7 +43,8 @@ export default function DashboardPage() {
   const inventory = useEngineQuery(containersApi.inventory, 5000);
   const runtime = useEngineQuery(containersApi.runtime);
   const registry = useEngineQuery(registryImages);
-  const rows = inventory.data || [];
+  const rows = inventory.data?.rows || [];
+  const unavailable = inventory.data?.unavailable;
   const running = rows.filter(isRunning);
   const stopped = rows.filter((c) => canControl(c) && !isRunning(c));
   const otherStates = stopped.some((c) => !stoppedStates.includes(c.status));
@@ -130,13 +131,18 @@ export default function DashboardPage() {
     }
   };
 
-  const problem = inventory.error || error;
+  const partial = unavailable === 'docker'
+    ? 'Docker is unavailable. Only native containers are shown. Check Docker Desktop.'
+    : unavailable === 'native'
+      ? 'The native engine is unavailable. Only Docker containers are shown. On Windows, check WSL.'
+      : '';
+  const problem = inventory.error || error || partial;
   const pending = inventory.loading ? 'Checking live containers…' : inventory.error ? 'Live status unavailable' : '';
   const visible = showStopped ? stopped : running;
   const images = (runtime.data?.images?.length || 0) + (registry.data?.length || 0);
   const metrics = [
     { label: 'Running', value: pending ? '—' : running.length, sub: practice ? 'Simulated containers' : 'Verified processes', accent: 'tertiary', icon: 'play_circle', pulse: running.length > 0 },
-    { label: 'Images', value: runtime.loading || registry.loading ? '—' : images, sub: practice ? 'Practice images' : 'Docker and LinuxForge', icon: 'layers' },
+    { label: 'Images', value: runtime.loading || registry.loading || runtime.error || registry.error || runtime.data?.available === false ? '—' : images, sub: practice ? 'Practice images' : 'Docker and LinuxForge', icon: 'layers' },
     { label: 'Healthy', value: pending ? '—' : running.filter((c) => c.health_status === 'healthy').length, sub: 'Passing health checks', icon: 'check_circle', accent: 'tertiary' },
   ];
 
