@@ -153,8 +153,8 @@ export default function DocumentationPage() {
               Linux support for namespaces, mounts and control groups.
             </p>
             <p>
-              <strong>Simulated.</strong> If live startup is unavailable, the engine can save a local record
-              with process ID <code>0</code>. It stays off the dashboard. From the repository root, compare
+              <strong>Native launches.</strong> Without root privileges the engine rejects the launch
+              before creating a container. From the repository root, compare
               all saved records with the live list.
             </p>
             <pre className="rounded-lg bg-[#0e0e10] p-4 text-sm leading-6 whitespace-pre-wrap"><code>{`./mycontainer_linux commit ls
@@ -196,7 +196,7 @@ cd frontend && npm ci && npm run dev`}</code></pre>
 
           <Section id="deployment">
             <p>
-              Vercel runs the dashboard in practice mode without a login. Your examples stay in this browser.
+              Vercel opens an empty practice dashboard without a login. Containers you create stay in this browser.
               Clearing site data resets them. To run real commands, follow <a href="#setup">Start locally</a>
               {' '}and open <code>http://127.0.0.1:3000</code>.
             </p>

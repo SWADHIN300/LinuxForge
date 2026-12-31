@@ -53,6 +53,7 @@ export default function RegistryPage() {
   const [filter, setFilter] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -61,11 +62,11 @@ export default function RegistryPage() {
   const loadImages = async () => {
     try {
       const data = await registryApi.list();
-      setError('');
+      setLoadError('');
       const list = Array.isArray(data) ? data : data?.images || [];
       setImages(list.map((image, idx) => normalizeImage(image, idx)));
     } catch (err) {
-      setError(err.message || 'Failed to load registry images.');
+      setLoadError(err.message || 'Failed to load registry images.');
       setImages([]);
     } finally {
       setLoading(false);
@@ -189,7 +190,9 @@ export default function RegistryPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-['Space_Grotesk'] text-4xl font-bold tracking-tight text-[#e5e1e4] mb-2">Container Registry</h1>
-          <p className="text-[#c2c6d6]">Manage and distribute your forged images across the cluster.</p>
+          <p className="text-[#c2c6d6]">{process.env.NEXT_PUBLIC_PRACTICE === 'true'
+            ? 'Practice images saved in this browser.'
+            : 'Images in the local LinuxForge registry. Docker images are listed separately in Run New Container.'}</p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-4">
           <div className="relative">
@@ -215,8 +218,8 @@ export default function RegistryPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {[
-          { icon: 'inventory_2', val: `${images.length} images`, label: 'Registry Volume', color: 'border-[#adc6ff]', iconColor: 'text-[#adc6ff]', bg: 'bg-[#adc6ff]/10' },
-          { icon: 'database', val: `${repositories} repositories`, label: 'Storage Nodes', color: 'border-[#d0bcff]', iconColor: 'text-[#d0bcff]', bg: 'bg-[#d0bcff]/10' },
+          { icon: 'inventory_2', val: images.length, label: 'Images', color: 'border-[#adc6ff]', iconColor: 'text-[#adc6ff]', bg: 'bg-[#adc6ff]/10' },
+          { icon: 'database', val: repositories, label: 'Repositories', color: 'border-[#d0bcff]', iconColor: 'text-[#d0bcff]', bg: 'bg-[#d0bcff]/10' },
           { icon: 'speed', val: (totalSize / 1048576).toFixed(2), label: 'Total Size', suffix: 'MiB', color: 'border-[#4cd7f6]', iconColor: 'text-[#4cd7f6]', bg: 'bg-[#4cd7f6]/10' },
         ].map((s) => (
           <div key={s.label} className={`bg-[#1c1b1d] p-6 rounded-xl ${s.color} border-t-2 flex items-center gap-5`}>
@@ -224,7 +227,7 @@ export default function RegistryPage() {
               <span className={`material-symbols-outlined ${s.iconColor}`}>{s.icon}</span>
             </div>
             <div>
-              <div className="text-3xl font-['Space_Grotesk'] font-bold text-[#e5e1e4]">{s.val}</div>
+              <div className="text-3xl font-['Space_Grotesk'] font-bold text-[#e5e1e4]">{loading || loadError ? '—' : s.val}</div>
               <div className="text-xs text-[#c2c6d6] uppercase tracking-widest font-bold">{s.label}{s.suffix ? ` • ${s.suffix}` : ''}</div>
             </div>
           </div>
@@ -249,7 +252,7 @@ export default function RegistryPage() {
 
             {!loading && filteredImages.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-6 py-10 text-center text-[#8c909f]">No registry images found.</td>
+                <td colSpan={6} className="px-6 py-10 text-center text-[#8c909f]">{loadError || 'No registry images found.'}</td>
               </tr>
             )}
 
@@ -289,13 +292,6 @@ export default function RegistryPage() {
                 ))}
               </div>
               <div className="space-y-6">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-widest text-[#adc6ff] mb-2">Image Repository</label>
-                  <div className="relative">
-                    <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[#8c909f] text-sm">link</span>
-                    <input defaultValue="registry.linuxforge.local/" readOnly className="w-full bg-[#0e0e10] border border-[#424754] rounded-xl pl-11 pr-4 py-3 font-mono text-sm text-[#8c909f] outline-none" />
-                  </div>
-                </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-widest text-[#adc6ff] mb-2">Image Name</label>

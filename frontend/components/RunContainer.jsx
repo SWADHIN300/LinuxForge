@@ -113,7 +113,7 @@ export default function RunContainer({ runtime, registry, onClose, onLaunch }) {
             <p className="mt-2 text-xs font-normal leading-relaxed text-[#c2c6d6]">
               {process.env.NEXT_PUBLIC_PRACTICE === 'true' ? 'Practice mode simulates launches without running your command.' :
                 runtime.loading ? 'Checking runtimes…' : docker ? 'Select a local image or enter a public Docker Hub name. Only pull images you trust.' :
-                'Uses the LinuxForge registry. An engine running without root privileges simulates launches. Failed starts are saved with a reason.'}
+                'Uses the LinuxForge registry. Native launches require a Linux engine with root privileges. Choose Docker to run as an ordinary user.'}
             </p>
             {!runtime.loading && !runtime.data?.available && <p className="mt-2 text-xs font-normal text-[#ffcf99]">
               {runtime.error || runtime.data?.error || 'Docker is unavailable.'}
@@ -121,7 +121,7 @@ export default function RunContainer({ runtime, registry, onClose, onLaunch }) {
           </div>
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <label className="min-w-0">Image
-              {localDocker ? <>
+              {docker ? <>
                 <input required className={field} list="docker-images" placeholder="owner/image:tag" autoComplete="off"
                   value={image} onChange={e => choose(e.target.value)} />
                 <datalist id="docker-images">{images.map(tag => <option key={tag} value={tag} />)}</datalist>

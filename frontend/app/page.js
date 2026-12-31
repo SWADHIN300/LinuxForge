@@ -17,6 +17,10 @@ async function registryImages() {
 const stoppedStates = ['created', 'exited', 'dead', 'stopped'];
 const practice = process.env.NEXT_PUBLIC_PRACTICE === 'true';
 
+function isRunning(container) {
+  return practice ? container.status === 'running' : container.runtime_live === true;
+}
+
 function canControl(container) {
   return practice || container.runtime === 'docker';
 }
@@ -39,8 +43,8 @@ export default function DashboardPage() {
   const runtime = useEngineQuery(containersApi.runtime);
   const registry = useEngineQuery(registryImages);
   const rows = inventory.data || [];
-  const running = rows.filter((c) => c.runtime_live === true);
-  const stopped = rows.filter((c) => canControl(c) && !c.runtime_live);
+  const running = rows.filter(isRunning);
+  const stopped = rows.filter((c) => canControl(c) && !isRunning(c));
   const otherStates = stopped.some((c) => !stoppedStates.includes(c.status));
   const [showStopped, setShowStopped] = useState(false);
   const [runOpen, setRunOpen] = useState(false);
@@ -73,12 +77,11 @@ export default function DashboardPage() {
 
   function launched(result, image, docker) {
     setRunOpen(false);
-    setShowStopped(docker && !result.runtime_live);
+    setShowStopped(docker && !isRunning(result));
     setError('');
-    setNotice(result.runtime_live
-      ? `Started ${result.name || result.id} from ${image}.`
-      : docker || result.status === 'exited' ? `Created ${result.name || result.id}. Its process has exited.`
-        : `The engine saved ${result.id} as a simulation. It won't appear in the live list.`);
+    setNotice(isRunning(result)
+      ? `${practice ? 'Simulated launch of' : 'Started'} ${result.name || result.id} from ${image}.`
+      : `Created ${result.name || result.id}. Its process has exited.`);
     inventory.refresh();
     if (docker) runtime.refresh();
   }
@@ -94,7 +97,7 @@ export default function DashboardPage() {
       if (action === 'policy') {
         setNotice(`Updated the restart policy for ${name}.`);
       } else {
-        const active = result.runtime_live ?? (action !== 'stop');
+        const active = isRunning(result);
         setShowStopped(!active);
         setNotice(`${name} is ${active ? 'running' : 'stopped'}.`);
       }
@@ -129,7 +132,7 @@ export default function DashboardPage() {
   const images = (runtime.data?.images?.length || 0) + (registry.data?.length || 0);
   const metrics = [
     { label: 'Running', value: pending ? '—' : running.length, sub: practice ? 'Simulated containers' : 'Verified processes', accent: 'tertiary', icon: 'play_circle', pulse: running.length > 0 },
-    { label: 'Images', value: runtime.loading || registry.loading ? '—' : images, sub: 'Local images', icon: 'layers' },
+    { label: 'Images', value: runtime.loading || registry.loading ? '—' : images, sub: practice ? 'Practice images' : 'Docker and LinuxForge', icon: 'layers' },
     { label: 'Healthy', value: pending ? '—' : running.filter((c) => c.health_status === 'healthy').length, sub: 'Passing health checks', icon: 'check_circle', accent: 'tertiary' },
   ];
 
@@ -210,7 +213,7 @@ export default function DashboardPage() {
                 {canControl(c) && (
                   <>
                     <RestartPolicy compact value={c.restart} onChange={(value) => control(c, 'policy', value)} />
-                    {c.runtime_live ? (
+                    {isRunning(c) ? (
                       <div className="flex flex-wrap">
                         <Action icon="terminal" onClick={() => setTerminal(c)}>Terminal</Action>
                         <Action icon="restart_alt" onClick={() => control(c, 'restart')}>Restart</Action>

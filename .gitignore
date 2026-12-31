@@ -28,6 +28,9 @@ Thumbs.db
 
 # Runtime data
 /containers/
+/registry/images/
+/checkpoints/*/
+/.linuxforge-archive/
 /stacks/*.state.json
 *.log
 logs/*.log

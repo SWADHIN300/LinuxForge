@@ -21,6 +21,7 @@
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
@@ -841,6 +842,16 @@ int container_create(int argc, char *argv[], char *created_id) {
         return 1;
     }
 
+    const char *simulation = getenv("LINUXFORGE_SIMULATE");
+    int simulate = simulation && strcmp(simulation, "1") == 0;
+    if (!simulate && !container_runtime_supported()) {
+        const char *error = "Native containers require a Linux engine with root privileges. Use Docker for unprivileged launches.";
+        fprintf(stderr, "%s\n", error);
+        if (json_output && !created_id)
+            printf("{\"status\":\"failed\",\"runtime_live\":false,\"failure_reason\":\"%s\"}\n", error);
+        return 1;
+    }
+
     if (!restart_policy || strlen(restart_policy) == 0) restart_policy = "no";
     if (!security_profile || strlen(security_profile) == 0) security_profile = "none";
     if (max_restarts <= 0) max_restarts = 5;
@@ -1023,7 +1034,7 @@ int container_create(int argc, char *argv[], char *created_id) {
         /* The image lookup or extraction supplied the reason. */
     } else if (seccomp_load_profile(security_profile, &(SecurityProfile){0}) != 0) {
         snprintf(reason, sizeof(reason), "Cannot load security profile %s", security_profile);
-    } else if (container_runtime_supported()) {
+    } else if (!simulate) {
         ContainerRuntimeConfig cfg;
         if (container_prepare_runtime_config(&cfg, container_id, container_name,
                 rootfs, overlay_lower, overlay_upper, overlay_work, state_path,
@@ -1037,7 +1048,7 @@ int container_create(int argc, char *argv[], char *created_id) {
         if (container_register_network_stub(container_id, container_name, ip, ipv6) != 0) {
             ip[0] = ipv6[0] = '\0';
         }
-        logs_append_line(container_id, "Runtime unavailable; recorded metadata only.");
+        logs_append_line(container_id, "Simulation requested; recorded metadata only.");
     }
 
     int runtime_live = strcmp(status, "running") == 0;
@@ -1084,7 +1095,7 @@ int container_create(int argc, char *argv[], char *created_id) {
         if (strlen(ip) > 0) printf("  Network: %s (%s)\n", ip, ipv6);
         printf("  Rootfs:  %s\n", rootfs);
         if (strcmp(status, "simulated") == 0) {
-            printf("[INFO] Runtime metadata recorded; live namespace exec path requires Linux root privileges.\n");
+            printf("[INFO] Simulation requested. No process was started.\n");
         }
     }
 

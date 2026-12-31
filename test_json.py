@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 
 ENGINE = Path(__file__).resolve().with_name("mycontainer_linux")
@@ -41,12 +42,23 @@ def check_failed_start(root, expected, *args):
 def check_startup(root):
     root = root / "startup"
     root.mkdir()
-    check_failed_start(root, "Image missing:test not found", "--image=missing:test")
-    check_failed_start(root, "security profile missing", "--security=missing")
     if os.geteuid() != 0:
+        result = subprocess.run(
+            [ENGINE, "run", "--json", "--name=ordinary"], cwd=root, capture_output=True,
+            text=True, env={**os.environ, "LINUXFORGE_SIMULATE": "0"},
+        )
+        assert result.returncode != 0 and "root privileges" in result.stderr, result
+        failure = json.loads(result.stdout)
+        assert failure["status"] == "failed" and failure["runtime_live"] is False
+        assert "id" not in failure and not list(root.iterdir())
+
+    with patch.dict(os.environ, LINUXFORGE_SIMULATE="1"):
+        check_failed_start(root, "Image missing:test not found", "--image=missing:test")
+        check_failed_start(root, "security profile missing", "--security=missing")
         launch = query(root, "run", "--name=practice")
         assert launch["status"] == "simulated" and launch["runtime_live"] is False
         assert "failure_reason" not in launch
+        assert query(root, "commit", "ls", "--live") == []
 
 
 def check_live(root):

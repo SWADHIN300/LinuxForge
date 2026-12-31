@@ -13,8 +13,6 @@ SRCS = src/main.c src/container.c src/contained.c src/contained_filter.c \
        src/checkpoint.c
 
 TARGET = mycontainer_linux
-SMOKE_ID_FILE = .test-smoke-id
-SMOKE_CHECKPOINT_DIR = checkpoints/test-smoke
 
 all: $(TARGET)
 
@@ -22,41 +20,52 @@ $(TARGET): $(SRCS) $(wildcard include/*.h)
 	$(CC) $(CFLAGS) -o $(TARGET) $(SRCS) $(LIBS)
 
 clean:
-	rm -f $(TARGET) $(SMOKE_ID_FILE)
+	rm -f $(TARGET)
 
 clean-all: clean
 	rm -rf registry/ containers/ network/ logs/ stats/ checkpoints/
 
+# Engine state is relative to the working directory. Keep each fixture out of the dashboard.
+define smoke_image
+	set -eu; \
+	engine="$(CURDIR)/$(TARGET)"; \
+	work=$$(mktemp -d); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	cd "$$work"; \
+	mkdir -p rootfs/bin rootfs/etc; \
+	printf '%s\n' '#!/bin/sh' 'exit 0' > rootfs/bin/sh; \
+	printf '%s\n' 'Smoke test rootfs' > rootfs/etc/motd; \
+	chmod +x rootfs/bin/sh; \
+	tar -czf rootfs.tar.gz -C rootfs .; \
+	"$$engine" image push $(1) rootfs.tar.gz >/dev/null
+endef
+
+define smoke_container
+	$(call smoke_image,smoke:test); \
+	LINUXFORGE_SIMULATE=1 "$$engine" run --name=smoke-test --image=smoke:test --healthcheck='echo ok' --json /bin/sh > run.json; \
+	id=$$(python3 -c 'import json; print(json.load(open("run.json"))["id"])'); \
+	test -n "$$id"
+endef
+
 test-smoke-setup: $(TARGET)
-	@set -eu; \
-	rm -f $(SMOKE_ID_FILE); \
-	rm -rf $(SMOKE_CHECKPOINT_DIR); \
-	TMP_DIR=$$(mktemp -d); \
-	mkdir -p $$TMP_DIR/rootfs/bin $$TMP_DIR/rootfs/etc; \
-	printf '%s\n' '#!/bin/sh' 'exit 0' > $$TMP_DIR/rootfs/bin/sh; \
-	printf '%s\n' 'Smoke test rootfs' > $$TMP_DIR/rootfs/etc/motd; \
-	chmod +x $$TMP_DIR/rootfs/bin/sh; \
-	tar -czf $$TMP_DIR/rootfs.tar.gz -C $$TMP_DIR/rootfs .; \
-	./$(TARGET) image push smoke:test $$TMP_DIR/rootfs.tar.gz >/dev/null; \
-	./$(TARGET) run --name=smoke-test --image=smoke:test --healthcheck='echo ok' --json /bin/sh > $$TMP_DIR/run.json; \
-	python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['id'])" $$TMP_DIR/run.json > $(SMOKE_ID_FILE); \
-	rm -rf $$TMP_DIR; \
-	test -s $(SMOKE_ID_FILE); \
-	echo "Smoke container: $$(cat $(SMOKE_ID_FILE))"
+	@$(smoke_container); echo "Smoke container: $$id"
 
-test-logs: test-smoke-setup
-	./$(TARGET) logs $$(cat $(SMOKE_ID_FILE)) --tail=10
+test-logs: $(TARGET)
+	@$(smoke_container); "$$engine" logs "$$id" --tail=10
 
-test-stats: test-smoke-setup
-	./$(TARGET) stats $$(cat $(SMOKE_ID_FILE)) --json
+test-stats: $(TARGET)
+	@$(smoke_container); "$$engine" stats "$$id" --json
 
-test-health: test-smoke-setup
-	./$(TARGET) health $$(cat $(SMOKE_ID_FILE)) --run --json
+test-health: $(TARGET)
+	@$(smoke_container); "$$engine" health "$$id" --run --json
 
 test-stack: $(TARGET)
-	./$(TARGET) stack up stacks/test.json
-	./$(TARGET) stack status test-stack
-	./$(TARGET) stack down test-stack
+	@$(call smoke_image,alpine:3.18); \
+	mkdir -p stacks; \
+	cp "$(CURDIR)/stacks/test.json" stacks/test.json; \
+	LINUXFORGE_SIMULATE=1 "$$engine" stack up stacks/test.json; \
+	"$$engine" stack status test-stack; \
+	"$$engine" stack down test-stack
 
 test-dns: $(TARGET)
 	./$(TARGET) dns ls
@@ -64,10 +73,10 @@ test-dns: $(TARGET)
 test-network: $(TARGET)
 	bash ./test_network.sh
 
-test-checkpoint: test-smoke-setup
-	rm -rf $(SMOKE_CHECKPOINT_DIR)
-	./$(TARGET) checkpoint $$(cat $(SMOKE_ID_FILE)) ./$(SMOKE_CHECKPOINT_DIR)
-	./$(TARGET) restore ./$(SMOKE_CHECKPOINT_DIR) restored-smoke
+test-checkpoint: $(TARGET)
+	@$(smoke_container); \
+	"$$engine" checkpoint "$$id" checkpoints/test-smoke; \
+	"$$engine" restore checkpoints/test-smoke restored-smoke
 
 test-registry: $(TARGET)
 	./$(TARGET) image ls --json
@@ -89,7 +98,7 @@ test-contained: $(TARGET)
 test-all: test-json test-registry test-commit test-logs test-stats test-health test-stack test-dns test-network test-checkpoint
 
 demo-run: $(TARGET)
-	./$(TARGET) run --name=demo-01 /bin/sh
+	LINUXFORGE_SIMULATE=1 ./$(TARGET) run --name=demo-01 /bin/sh
 
 demo-full: $(TARGET)
 	mkdir -p /tmp/demo_rootfs/bin /tmp/demo_rootfs/etc
@@ -98,7 +107,7 @@ demo-full: $(TARGET)
 	chmod +x /tmp/demo_rootfs/bin/sh
 	tar -czf /tmp/demo_rootfs.tar.gz -C /tmp/demo_rootfs .
 	./$(TARGET) image push alpine:3.18 /tmp/demo_rootfs.tar.gz
-	./$(TARGET) run --name=web-01 --image=alpine:3.18 /bin/sh
+	LINUXFORGE_SIMULATE=1 ./$(TARGET) run --name=web-01 --image=alpine:3.18 /bin/sh
 	./$(TARGET) image ls
 	./$(TARGET) commit ls
 	rm -rf /tmp/demo_rootfs /tmp/demo_rootfs.tar.gz

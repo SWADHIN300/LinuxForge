@@ -88,6 +88,12 @@ router.post('/run', asyncHandler(async (req, res) => {
         command,
     });
 
+    // Older engines may report a successful launch without starting a process.
+    if (result.runtime_live !== true && result.status !== 'exited') {
+        return res.status(503).json({
+            error: result.failure_reason || 'No native process started. Check the engine or choose Docker.',
+        });
+    }
     res.status(201).json(result);
 }));
 

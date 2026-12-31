@@ -13,7 +13,7 @@ function log(c, message) {
 }
 
 function setRunning(c, running) {
-  c.runtime_live = running;
+  c.runtime_live = false;
   c.status = running ? 'running' : 'exited';
   c.health_status = running ? 'healthy' : 'unknown';
   c.last_check = now();
@@ -45,12 +45,32 @@ function addImage(state, name, tag = 'latest', metadata = {}) {
   return image;
 }
 
-function examples() {
-  const state = { containers: [], images: [], stacks: [], checkpoints: [] };
-  addImage(state, 'alpine', '3.18');
-  launch(state, { name: 'web-demo', image: 'nginx:alpine', runtime: 'docker' });
-  launch(state, { name: 'worker', image: 'alpine:3.18' });
-  launch(state, { name: 'sandbox', image: 'alpine:3.22', runtime: 'docker' }, false);
+function loadState(storage) {
+  const saved = storage.getItem(storageKey);
+  const state = saved ? JSON.parse(saved) : { containers: [], images: [], stacks: [], checkpoints: [] };
+  if (state.version >= 3) return state;
+  const first = state.images[0];
+  const seeded = first?.name === 'alpine' && first.tag === '3.18';
+  if (saved && (state.version ?? 1) === 1) {
+    // The old examples were created synchronously with the initial Alpine image.
+    // Names alone would also match containers launched later by the user.
+    const created = seeded ? Date.parse(first.created_at) : NaN;
+    const examples = [
+      ['web-demo', 'nginx:alpine', 'docker', '10.42.0.2'],
+      ['worker', 'alpine:3.18', 'native', '10.42.0.3'],
+      ['sandbox', 'alpine:3.22', 'docker', '10.42.0.4'],
+    ];
+    state.containers = state.containers.filter(c => {
+      const age = Date.parse(c.created_at) - created;
+      return !(age >= 0 && age < 1000 && examples.some(([name, image, runtime, ip]) =>
+        c.name === name && c.image === image && c.runtime === runtime && c.ip === ip));
+    });
+    for (const c of state.containers) c.runtime_live = false;
+  }
+  // Both older versions installed Alpine first, before any user builds.
+  if (seeded) state.images.shift();
+  state.version = 3;
+  storage.setItem(storageKey, JSON.stringify(state));
   return state;
 }
 
@@ -72,11 +92,11 @@ function health(c) {
 }
 
 function read(state, resource, id, params) {
-  const live = state.containers.filter(c => c.runtime_live);
+  const live = state.containers.filter(c => c.status === 'running');
   const c = state.containers.find(row => row.id === id);
   switch (resource) {
     case 'containers':
-      if (id === 'runtime') return { available: true, images: ['alpine:3.22', 'nginx:alpine'] };
+      if (id === 'runtime') return { available: true, images: [] };
       return params.has('all') ? state.containers : live;
     case 'logs':
       return { lines: c.lines.slice(-Number(params.get('tail') || 100)), total_lines: c.lines.length };
@@ -121,7 +141,7 @@ function change(state, resource, id, action, method, body) {
       if (id === 'run') return launch(state, body);
       if (!c) throw new Error('Container no longer exists.');
       if (method === 'DELETE') {
-        if (c.runtime_live) throw new Error('Stop the container first.');
+        if (c.status === 'running') throw new Error('Stop the container first.');
         if (state.stacks.some(s => s.ids.includes(id))) throw new Error('Bring the stack down first.');
         state.containers = state.containers.filter(row => row !== c);
         return { ok: true };
@@ -187,9 +207,7 @@ export function practiceRequest(url, options = {}, storage = window.localStorage
   const [, resource, id, action, session] = path.split('/');
   const method = options.method || 'GET';
   const body = typeof options.body === 'string' ? JSON.parse(options.body) : options.body || {};
-  const saved = storage.getItem(storageKey);
-  const state = saved ? JSON.parse(saved) : examples();
-  if (!saved) storage.setItem(storageKey, JSON.stringify(state));
+  const state = loadState(storage);
   if (resource === 'containers' && action === 'terminal') {
     const container = state.containers.find(c => c.id === id);
     return terminal(container, session, method, body.input);

@@ -4,6 +4,7 @@ const { randomBytes } = require('node:crypto');
 const { once } = require('node:events');
 const app = require('../src/app');
 const docker = require('../src/lib/docker');
+const { bridge } = require('../src/lib/simulator');
 const { hubImage, bindings, mounts } = require('../src/lib/dockerOptions');
 
 const key = randomBytes(32).toString('hex');
@@ -46,6 +47,16 @@ test('validate IDs, policies and launch options before contacting the daemon', a
     await api('containers/abcd1234/terminal', {}, 400);
     await api('containers/run', { runtime: 'docker', image: 'test', restart: 'invalid' }, 400);
     assert.equal(docker.policy('on-failure').MaximumRetryCount, 5);
+});
+
+test('native simulation is not a successful launch, but short-lived commands are', async t => {
+    const run = t.mock.method(bridge.containers, 'run', async () => ({
+        status: 'simulated', runtime_live: false,
+    }));
+    const body = { image: 'alpine:3.18' };
+    assert.match((await api('containers/run', body, 503)).error, /No native process/);
+    run.mock.mockImplementation(async () => ({ status: 'exited', runtime_live: false }));
+    assert.equal((await api('containers/run', body, 201)).status, 'exited');
 });
 
 test('Docker Hub references, optional restrictions and invalid launch settings', async () => {

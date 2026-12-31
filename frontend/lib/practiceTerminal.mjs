@@ -23,7 +23,7 @@ export function terminal(container, session, method, input = '') {
     sessions.delete(session);
     return { closed: true };
   }
-  if (!container?.runtime_live) throw new Error('Start the container first.');
+  if (container?.status !== 'running') throw new Error('Start the container first.');
   if (!session) {
     const token = crypto.randomUUID();
     sessions.set(token, { id: container.id, line: '', welcome: true });

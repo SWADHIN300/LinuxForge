@@ -20,7 +20,7 @@ LinuxForge is a web dashboard and a command-line tool for managing containers on
 ## What makes LinuxForge different
 
 - **You can trace a dashboard action down to a Linux system call.** Starting a container sends an HTTP request to Express. A Node.js bridge invokes the C engine, which can create PID, mount, network, IPC, and UTS namespaces, set up cgroups, mount the root filesystem, and apply a seccomp profile before launching the payload.
-- **You can explore the lifecycle as an ordinary user.** A non-root engine saves a local simulation with status `simulated`, PID `0` and `runtime_live: false`. The dashboard and `./mycontainer_linux commit ls --live` show only containers whose recorded process belongs to the matching LinuxForge cgroup. The dashboard refreshes the list every five seconds.
+- **Native launches require a real runtime.** A non-root engine rejects a launch before creating a record. Use Docker from the local dashboard as an ordinary user. The dashboard and `./mycontainer_linux commit ls --live` verify native processes against the matching LinuxForge cgroup. The dashboard refreshes the list every five seconds.
 - **You can inspect failed starts.** Run `./mycontainer_linux commit ls` to see saved records and failure reasons. When image preparation or live startup fails, `run` returns a nonzero exit code and saves `status: failed`, `failure_reason`, PID `0` and `runtime_live: false` in `containers/<id>/state.json`. The engine waits for the shell to start and watches for immediate exits for about 100 ms. During that window a nonzero exit or signal counts as a failed start and a successful exit counts as `exited`. Later exits are recorded as `exited`. Use `./mycontainer_linux logs <id>` for command output.
 - **You can inspect the evidence on disk.** A container has its own state file and overlay directories. Images have root filesystem archives and configuration files. Logs and statistics history are readable files. The CLI and dashboard use the same engine and state.
 - **You can test kernel behavior independently.** The WSL integration test creates a disposable network namespace, inspects actual firewall rules, and checks that a process retains a memory-only value across a CRIU dump and restore.
@@ -37,7 +37,7 @@ make
 ./mycontainer_linux image ls --json
 ```
 
-The build produces `mycontainer_linux`. Run engine commands from the repository root to see the same registry and containers as the dashboard. The checkout includes sample images and a checkpoint. A fresh checkout shows zero live containers.
+The build produces `mycontainer_linux`. Run engine commands from the repository root to see the same registry and containers as the dashboard. A fresh checkout has an empty LinuxForge registry and no saved containers or checkpoints. The dashboard also counts images already present in Docker.
 
 **2. Start the API in one terminal.**
 
@@ -104,11 +104,18 @@ The parent cgroup at `/sys/fs/cgroup` must already delegate CPU, memory, PIDs, a
 
 ## Try the container lifecycle
 
-From the repository root, run this example once as an ordinary user. It uses the bundled `alpine:3.18` sample archive and takes the container ID from the engine response. The sample is a small fixture for exercising the workflow. Supply a root filesystem containing your application and its dependencies to run a real workload.
+This optional CLI example builds a sample image and simulates a launch in a temporary directory. The records and checkpoint are removed when the subshell exits. For a real workload, use Docker or a root-capable native engine with a complete root filesystem.
 
 ```bash
-engine=./mycontainer_linux
-id=$("$engine" run --name=readme-demo --image=alpine:3.18 --json /bin/sh |
+(
+set -e
+engine="$PWD/mycontainer_linux"
+context="$PWD/examples/node-app"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+"$engine" image build "$context" demo:node --node
+id=$(LINUXFORGE_SIMULATE=1 "$engine" run --name=readme-demo --image=demo:node --json /bin/sh |
      python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
 
 "$engine" logs "$id" --tail=10
@@ -116,6 +123,7 @@ id=$("$engine" run --name=readme-demo --image=alpine:3.18 --json /bin/sh |
 "$engine" commit "$id" "demo:$id" --json
 "$engine" checkpoint "$id" "checkpoints/demo-$id" --json
 "$engine" restore "checkpoints/demo-$id" "restored-$id" --json
+)
 ```
 
 **Commit or checkpoint?** A commit produces a tagged image you can use for subsequent runs. A checkpoint saves the container configuration and filesystem together. LinuxForge restore creates a new container ID with no running process. When CRIU is installed and a live process is available, checkpoint creation can also capture process memory. The live integration test resumes that process with CRIU directly.
@@ -158,6 +166,7 @@ The default setup needs two servers: Express and Next.js. Express imports the br
 | --- | --- |
 | `PORT` (backend) | Express listening port. Defaults to `3001`. |
 | `LINUXFORGE_PRACTICE` (frontend) | Set to `1` for browser-only simulation locally. Vercel always uses practice mode. |
+| `LINUXFORGE_SIMULATE` (CLI) | Set to `1` for a single demo or test command to create simulated records. Leave unset for the backend and live launches. |
 | `LINUXFORGE_API_KEY` | Shared server secret generated by `npm run setup` in `backend/`. Never expose it in browser variables. |
 | `LINUXFORGE_IMAGES` | Optional comma-separated allowlist of exact tags for local launches and public Docker Hub pulls. Unset permits all local tags and public Hub images. Include `alpine:3.22` to initialize new volumes. |
 | `MYCONTAINER_BINARY` | Override the executable selected by the bridge. It prefers the locally built `mycontainer_linux`. |
@@ -197,12 +206,12 @@ For Docker, the optional `ports` and `volumes` arrays on `POST /api/containers/r
 }
 ```
 
-For example, launch a container through the API with an explicit command argument array:
+With `alpine:3.22` available in Docker, this API call starts a container that prints the date every ten seconds.
 
 ```bash
 curl -sS http://localhost:3000/api/containers/run \
   -H 'Content-Type: application/json' \
-  -d '{"name":"api-demo","image":"alpine:3.18","command":["/bin/sh"]}'
+  -d '{"name":"api-demo","runtime":"docker","image":"alpine:3.22","command":"while true; do date; sleep 10; done"}'
 ```
 
 ## Verification
@@ -211,7 +220,7 @@ GitHub Actions runs on pushes to main and pull requests. To run the API tests lo
 
 | Check | Command | What it covers |
 | --- | --- | --- |
-| Engine smoke suite | `make test-all` | Builds the engine and exercises images, logs, stats, health, stacks, DNS, network state, and logical checkpoint recovery. It creates runtime data and replaces the named smoke checkpoint. Use a disposable checkout for this suite. |
+| Engine smoke suite | `make test-all` | Builds the engine and exercises images, logs, stats, health, stacks, DNS, network state, and logical checkpoint recovery. Test images, containers and checkpoints stay in temporary directories. |
 | JSON regressions | `make test-json` | Checks live container filtering, deletion, large log and stats responses, quoted network names, and skipped health probes using temporary fixtures. |
 | Native startup | `make && sudo make test-startup` | Checks failed starts, saved reasons, network cleanup, immediate success and a live process exiting. Requires iproute2 and uses private namespaces and a temporary image built from the host shell, sleep and their libraries. |
 | Foreground containment | `make && sudo make test-contained` | Builds a temporary rootfs and checks real namespaces, ID maps, capabilities, seccomp, mounts, cgroup limits, argv, signal handling, exit codes, and cleanup. |

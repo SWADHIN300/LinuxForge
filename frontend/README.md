@@ -53,7 +53,7 @@ An **image** is a package of files and startup settings. A **container** is an i
 | 6. Group services | **Stack Manager** | Deploy related containers from a JSON file on the engine host, inspect them together and bring the stack down. See [the example definition](../stacks/test.json). |
 | 7. Save | **Container Commit**, **Checkpoints** | Commit creates a reusable image. A checkpoint saves files and settings for recovery. Restore creates a new ID with no running process. |
 
-**Why might the dashboard be empty?** A normal user can try the workflow with sample images. If live startup is unavailable, the engine records a simulation with `runtime_live: false`. A real workload needs a root-capable engine, Linux namespace and cgroup support, and an image containing the program and its dependencies. A short command can finish before the next refresh. The dashboard checks every five seconds that the saved process ID still belongs to the container's Linux control group.
+**Why might the dashboard be empty?** A non-root C engine rejects launches before creating a record. Choose Docker for local launches as an ordinary user. Native workloads need a root-capable engine, Linux namespace and cgroup support, and an image containing the program and its dependencies. A short command can finish before the next refresh. The dashboard checks every five seconds that the saved process ID still belongs to the container's Linux control group.
 
 From the repository root, use `./mycontainer_linux commit ls --live` for verified processes or `./mycontainer_linux commit ls` for all saved records. After the process and its stack have stopped, `./mycontainer_linux rm <id>` removes the local record, container files, logs and statistics. Replace `<id>` with the actual ID. Images and mounted host folders are kept.
 
@@ -68,7 +68,7 @@ The engine stores images in `registry/`, logs in `logs/`, measurements in `stats
 
 ## Practice on Vercel
 
-Deploy `frontend/` to Vercel. The dashboard opens directly into a browser simulation. No account, tunnel or engine credentials are needed. For a local preview of this mode, set `LINUXFORGE_PRACTICE=1` before starting Next.js or building the frontend.
+Deploy `frontend/` to Vercel. The browser simulation starts with an empty container list. Practice containers always have `runtime_live: false`, even when their simulated status is running. No account, tunnel or engine credentials are needed. For a local preview of this mode, set `LINUXFORGE_PRACTICE=1` before starting Next.js or building the frontend.
 
 Try **Run Container**, choose Alpine and select **Launch Container**. Open **Terminal** and type `help`, then try `id` or `pwd`. Stop the container and find it under **Stopped**. Browser storage keeps the inventory between visits. Clear site data to reset it.
 
@@ -82,7 +82,7 @@ For real controls, use [the local dashboard](http://127.0.0.1:3000). The setup c
 | --- | --- |
 | `EADDRINUSE` on 3001 | Open [Express health](http://localhost:3001/api/healthz). If your existing LinuxForge API returns `{"ok":true}`, reuse it. The local dashboard expects the API on port 3001. |
 | Dashboard loads but images fail | Open [the proxied registry](http://localhost:3000/api/registry). If Express health works, check the proxy destination, run `make` at the repository root and try `./mycontainer_linux image ls --json`. |
-| Launch succeeds but the row disappears | Check `./mycontainer_linux commit ls` for a simulation or an exited program. Inspect `./mycontainer_linux logs <id> --tail=10`. |
+| Launch succeeds but the row disappears | Check `./mycontainer_linux commit ls` for an exited program. Inspect `./mycontainer_linux logs <id> --tail=10`. |
 | Changes are missing on another device | Practice containers are saved separately in each browser. |
 
 For development checks, run `node --test test/practice.test.mjs`, `npm run lint` and `npm run build` in `frontend/`. Run `make test-json` from the repository root to test the engine with temporary data.
