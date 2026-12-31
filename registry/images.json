@@ -80,5 +80,20 @@
   "digest": "4c4f207f331dd06192e14ad5156265e0f7dd2114df9ea6d7a99c2a4ef3887f57",
   "rootfs_path": "registry/images/smoke_test/rootfs.tar.gz",
   "config_path": "registry/images/smoke_test/config.json"
+},
+{
+  "id": "11838bf7",
+  "name": "demo",
+  "tag": "76c7024e",
+  "size": "226B",
+  "layers": 1,
+  "created_at": "2026-12-31T08:56:17Z",
+  "runtime": "linux",
+  "cmd": "/bin/sh",
+  "digest": "37f0eb6a503e3a1b21f65ff8edfd01f29b67e123afa6e84f971da02cf432534d",
+  "rootfs_path": "registry/images/demo_76c7024e/rootfs.tar.gz",
+  "config_path": "registry/images/demo_76c7024e/config.json",
+  "committed_from": "76c7024e",
+  "base_image": "alpine:3.18"
 }
 ]
