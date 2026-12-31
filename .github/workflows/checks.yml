@@ -23,7 +23,7 @@ jobs:
         run: |
           npm ci
           docker pull alpine:3.22
-          TEST_DOCKER=1 npm test
+          TEST_DOCKER=1 TEST_PULL=1 npm test
       - name: Check dashboard
         working-directory: frontend
         run: |

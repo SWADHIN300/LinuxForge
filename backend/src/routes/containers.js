@@ -3,14 +3,37 @@ const express = require('express');
 const { asyncHandler, requireString } = require('../lib/http');
 const { bridge } = require('../lib/simulator');
 const docker = require('../lib/docker');
+const { hubImage } = require('../lib/dockerOptions');
 
 const router = express.Router();
 
 router.get('/runtime', asyncHandler(async (_req, res) => {
     try {
-        res.json({ available: true, images: await docker.images() });
+        const [images, volumes] = await Promise.all([docker.images(), docker.volumes()]);
+        res.json({ available: true, images, volumes });
     } catch {
         res.json({ available: false, images: [], error: 'Start Docker and check daemon access.' });
+    }
+}));
+
+// Stream one JSON object per line so long downloads can report progress.
+router.post('/pull', asyncHandler(async (req, res) => {
+    const image = hubImage(requireString(req.body?.image, 'image'));
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15 * 60 * 1000)]);
+    res.on('close', () => controller.abort());
+    res.type('application/x-ndjson');
+    const send = event => res.write(JSON.stringify(event) + '\n');
+    send({ status: 'Connecting to Docker Hub…' });
+    const heartbeat = setInterval(() => send({ status: 'Waiting for Docker…' }), 10000);
+    try {
+        await docker.pull(image, signal, status => send({ status }));
+        send({ image });
+    } catch (error) {
+        send({ error: error.message || 'Could not pull image.' });
+    } finally {
+        clearInterval(heartbeat);
+        res.end();
     }
 }));
 

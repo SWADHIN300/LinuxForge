@@ -4,6 +4,7 @@ const { randomBytes } = require('node:crypto');
 const { once } = require('node:events');
 const app = require('../src/app');
 const docker = require('../src/lib/docker');
+const { hubImage, bindings, mounts } = require('../src/lib/dockerOptions');
 
 const key = randomBytes(32).toString('hex');
 let server, origin;
@@ -45,6 +46,35 @@ test('validate IDs, policies and launch options before contacting the daemon', a
     await api('containers/abcd1234/terminal', {}, 400);
     await api('containers/run', { runtime: 'docker', image: 'test', restart: 'invalid' }, 400);
     assert.equal(docker.policy('on-failure').MaximumRetryCount, 5);
+});
+
+test('Docker Hub references, optional restrictions and invalid launch settings', async () => {
+    const previous = process.env.LINUXFORGE_IMAGES;
+    try {
+        delete process.env.LINUXFORGE_IMAGES;
+        assert.equal(hubImage('docker.io/library/redis'), 'redis:latest');
+        assert.equal(hubImage('owner/my-app:v1'), 'owner/my-app:v1');
+        for (const image of ['example.com/app', 'localhost/image', 'bad:1:2', '/etc/passwd', '--opt', 'a/b/c']) {
+            await api('containers/pull', { image }, 400);
+        }
+        process.env.LINUXFORGE_IMAGES = 'alpine:3.22, redis:latest';
+        await api('containers/pull', { image: 'owner/my-app:v2' }, 403);
+        assert.equal(hubImage('redis'), 'redis:latest');
+    } finally {
+        if (previous === undefined) delete process.env.LINUXFORGE_IMAGES;
+        else process.env.LINUXFORGE_IMAGES = previous;
+    }
+    const port = { host: 8080, container: 80 };
+    const volume = { name: 'site', target: '/data' };
+    assert.deepEqual(bindings([port, { ...port, protocol: 'udp' }])['80/udp'],
+        [{ HostIp: '127.0.0.1', HostPort: '8080' }]);
+    assert.equal(mounts([volume])[0].Source, 'linuxforge-site');
+    for (const extra of [
+        { ports: [port, port] }, { ports: [{ ...port, host: 0 }] }, { ports: [{ ...port, container: 65536 }] },
+        { ports: [{ ...port, protocol: 'sctp' }] }, { volumes: [volume, volume] },
+        { volumes: [{ ...volume, name: '/home' }] }, { volumes: [{ ...volume, readOnly: 'no' }] },
+        ...['/', '/proc/1', '/a/../data', 'data', '/dev'].map(target => ({ volumes: [{ ...volume, target }] })),
+    ]) await api('containers/run', { runtime: 'docker', image: 'test', ...extra }, 400);
 });
 
 test('multibyte log frames and CPU deltas', () => {
@@ -100,4 +130,58 @@ test('real Docker lifecycle, live monitoring, policy and PTY', {
     await api(path + '/stop', {});
     await api(path, null);
     removed = true;
+});
+
+test('published HTTP port and named volume survive container replacement', {
+    skip: process.env.TEST_DOCKER !== '1', timeout: 60000,
+}, async t => {
+    const listener = require('node:net').createServer().listen(0, '127.0.0.1');
+    await once(listener, 'listening');
+    const host = listener.address().port;
+    listener.close();
+    const name = 'test-' + randomBytes(8).toString('hex');
+    const volume = new (require('dockerode'))().getVolume('linuxforge-' + name);
+    const ports = [{ host, container: 8080, protocol: 'tcp' }];
+    let current;
+    t.after(async () => {
+        if (current) {
+            const { container } = await docker.owned(current.id);
+            await container.remove({ force: true, v: true });
+        }
+        await volume.remove().catch(e => { if (e.statusCode !== 404) throw e; });
+    });
+    for (const readOnly of [false, true]) {
+        const volumes = [{ name, target: '/data', readOnly }];
+        const prepare = readOnly ? 'if touch /data/other; then exit 1; fi' : 'echo persisted > /data/index.html';
+        current = await api('containers/run', {
+            runtime: 'docker', image: 'alpine:3.22', ports, volumes,
+            command: prepare + ' && { printf "HTTP/1.1 200 OK\\r\\nConnection: close\\r\\n\\r\\n"; cat /data/index.html; } | nc -l -p 8080 -w 1',
+        }, 201);
+        assert.deepEqual(current.ports, ports);
+        assert.deepEqual(current.volumes, volumes);
+        assert.ok((await api('containers/runtime')).volumes.includes(name));
+        let html;
+        for (let i = 0; i < 30 && !html; i++) {
+            await new Promise(resolve => setTimeout(resolve, 150));
+            html = await fetch('http://127.0.0.1:' + host, { signal: AbortSignal.timeout(1000) })
+                .then(r => r.text()).catch(() => '');
+        }
+        assert.equal(html.trim(), 'persisted');
+        await api('containers/' + current.id + '/stop', {});
+        await api('containers/' + current.id, null);
+        current = null;
+    }
+});
+
+test('pull a public image through the authenticated streaming endpoint', {
+    skip: process.env.TEST_PULL !== '1', timeout: 120000,
+}, async () => {
+    const image = 'busybox:1.37';
+    const response = await fetch(origin + '/api/containers/pull', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-linuxforge-key': key },
+        body: JSON.stringify({ image }),
+    });
+    const events = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(events.at(-1), { image });
+    assert.ok((await api('containers/runtime')).images.includes(image));
 });

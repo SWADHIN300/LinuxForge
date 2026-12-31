@@ -18,7 +18,33 @@ async function request(url, options = {}) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(body.error || `HTTP ${res.status}`);
   }
+  if (res.headers.get('content-type')?.includes('application/x-ndjson')) return res.body;
   return res.json();
+}
+
+async function pullImage(image, onStatus, signal) {
+  const stream = await request('/containers/pull', { method: 'POST', body: JSON.stringify({ image }), signal });
+  const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = '';
+  let result;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const lines = (pending + value).split('\n');
+      pending = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.error) throw new Error(event.error);
+        if (event.status) onStatus(event.status);
+        if (event.image) result = event.image;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!result) throw new Error('Image download was interrupted.');
+  return result;
 }
 
 const api = {
@@ -34,6 +60,7 @@ export const containersApi = {
   live: () => api.get('/containers'),
   inventory: () => api.get('/containers?all=1'),
   runtime: () => api.get('/containers/runtime'),
+  pull: pullImage,
   control: (id, action, body = {}) => api.post(`/containers/${encodeURIComponent(id)}/${action}`, body),
   remove: (id) => api.delete(`/containers/${encodeURIComponent(id)}`),
   run: (payload) => api.post('/containers/run', payload),

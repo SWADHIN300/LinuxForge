@@ -1,14 +1,12 @@
 const Docker = require('dockerode');
 const { randomBytes } = require('node:crypto');
+const { createInterface } = require('node:readline');
+const { fail, allowed, bindings, mounts, volumePrefix } = require('./dockerOptions');
 
 const docker = new Docker();
 const label = 'io.linuxforge.managed';
 const managed = 'dashboard-v1';
 const histories = new Map();
-
-function fail(status, message) {
-    throw Object.assign(new Error(message), { status });
-}
 
 function isDocker(id) {
     return /^[0-9a-f]{12}$/.test(id);
@@ -22,10 +20,77 @@ function policy(name) {
 }
 
 async function images() {
-    const allowed = (process.env.LINUXFORGE_IMAGES || 'alpine:3.22').split(',').map(s => s.trim());
     const local = await docker.listImages({ abortSignal: AbortSignal.timeout(4000) });
     const tags = new Set(local.flatMap(image => image.RepoTags || []));
-    return allowed.filter(name => tags.has(name));
+    return [...tags].filter(tag => tag !== '<none>:<none>' && allowed(tag)).sort();
+}
+
+async function pull(image, signal, progress) {
+    const stream = await docker.pull('docker.io/' + image, { abortSignal: signal });
+    try {
+        for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+            if (!line.trim()) continue;
+            const event = JSON.parse(line);
+            if (event.error || event.errorDetail) throw new Error(event.errorDetail?.message || event.error);
+            if (event.status) progress([event.status, event.progress].filter(Boolean).join(' '));
+        }
+        await docker.getImage(image).inspect();
+    } finally {
+        stream.destroy();
+    }
+}
+
+function managedVolume(info) {
+    return info.Name.startsWith(volumePrefix) && info.Labels?.[label] === managed &&
+        info.Driver === 'local' && !Object.keys(info.Options || {}).length;
+}
+
+async function volumes() {
+    const result = await docker.listVolumes({
+        filters: JSON.stringify({ label: [label + '=' + managed] }), abortSignal: AbortSignal.timeout(4000),
+    });
+    return (result.Volumes || []).filter(managedVolume).map(v => v.Name.slice(volumePrefix.length)).sort();
+}
+
+// Docker creates empty volumes owned by root. Only initialize new ones, using
+// a fixed utility image and a fixed command, never the requested app image.
+async function prepareVolume(source) {
+    const volume = docker.getVolume(source);
+    try {
+        if (!managedVolume(await volume.inspect())) fail(409, 'That volume name is already in use outside LinuxForge.');
+        return;
+    } catch (error) {
+        if (error.statusCode !== 404) throw error;
+    }
+    const utility = 'alpine:3.22';
+    if (!allowed(utility) || !(await images()).includes(utility)) {
+        fail(400, 'Pull alpine:3.22 first. LinuxForge uses it to prepare new writable volumes.');
+    }
+    const token = randomBytes(12).toString('hex');
+    const owner = 'io.linuxforge.initializer';
+    await docker.createVolume({ Name: source, Driver: 'local', Labels: { [label]: managed, [owner]: token } });
+    const info = await volume.inspect();
+    if (!managedVolume(info) || info.Labels[owner] !== token) fail(409, 'Volume name already in use. Try again.');
+    try {
+        const helper = await docker.createContainer({
+            Image: utility, User: '0:0', Entrypoint: ['/bin/chown'], Cmd: ['65534:65534', '/data'],
+            HostConfig: {
+                NetworkMode: 'none', ReadonlyRootfs: true, CapDrop: ['ALL'], CapAdd: ['CHOWN'],
+                SecurityOpt: ['no-new-privileges'], PidsLimit: 8, Memory: 32 * 1024 * 1024,
+                Mounts: [{ Type: 'volume', Source: source, Target: '/data', VolumeOptions: { NoCopy: true } }],
+            },
+        });
+        try {
+            await helper.start();
+            const result = await helper.wait({ abortSignal: AbortSignal.timeout(10000) });
+            if (result.StatusCode !== 0) fail(500, 'Could not initialize the Docker volume.');
+        } finally {
+            await helper.remove({ force: true, v: true });
+        }
+    } catch (error) {
+        await volume.remove().catch(() => {});
+        throw error;
+    }
 }
 
 function describe(info) {
@@ -38,6 +103,12 @@ function describe(info) {
         runtime_mode: 'Docker',
         status: state.Status,
         runtime_live: state.Status === 'running' && state.Pid > 0,
+        ports: Object.entries(info.HostConfig.PortBindings || {}).flatMap(([key, values]) => {
+            const [port, protocol] = key.split('/');
+            return (values || []).map(v => ({ host: Number(v.HostPort), container: Number(port), protocol }));
+        }),
+        volumes: (info.HostConfig.Mounts || []).filter(m => m.Type === 'volume' && m.Source.startsWith(volumePrefix))
+            .map(m => ({ name: m.Source.slice(volumePrefix.length), target: m.Target, readOnly: !!m.ReadOnly })),
         health_status: state.Health?.Status || 'unconfigured',
         ip: info.NetworkSettings.Networks?.bridge?.IPAddress || '',
         created_at: info.Created,
@@ -73,21 +144,26 @@ async function list(all) {
     return rows.filter(row => row && (all || row.runtime_live));
 }
 
-async function launch({ image, name, command = '', restart = 'no' }) {
+async function launch({ image, name, command = '', restart = 'no', ports, volumes }) {
     const restartPolicy = policy(restart);
+    const PortBindings = bindings(ports);
+    const Mounts = mounts(volumes);
     if (name && (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,62}$/.test(name))) {
         fail(400, 'Use 2–63 letters, digits, dots, hyphens or underscores for the name.');
     }
     if (typeof command !== 'string' || command.length > 4096 || command.includes('\0')) {
         fail(400, 'Invalid startup command.');
     }
-    if (!(await images()).includes(image)) fail(400, 'Choose an allowed local Docker image.');
+    if (!(await images()).includes(image)) fail(400, 'Choose a local image or pull it from Docker Hub first.');
+    for (const source of new Set(Mounts.map(m => m.Source))) await prepareVolume(source);
     const container = await docker.createContainer({
         Image: image, name: name || 'lf-' + randomBytes(5).toString('hex'),
         Labels: { [label]: managed },
-        User: '65534:65534', WorkingDir: '/tmp',
+        User: '65534:65534',
+        ExposedPorts: Object.fromEntries(Object.keys(PortBindings).map(key => [key, {}])),
         ...(command.trim() ? { Cmd: ['/bin/sh', '-c', command] } : {}),
         HostConfig: {
+            PortBindings, Mounts,
             RestartPolicy: restartPolicy, CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'],
             PidsLimit: 128, Memory: 256 * 1024 * 1024, NanoCpus: 1000000000,
             LogConfig: { Type: 'json-file', Config: { 'max-size': '5m', 'max-file': '2' } },
@@ -171,4 +247,4 @@ async function stats(id, minutes) {
     return sample;
 }
 
-module.exports = { fail, isDocker, policy, images, owned, list, launch, action, parseLogs, logs, metrics, stats };
+module.exports = { fail, isDocker, policy, images, pull, volumes, owned, list, launch, action, parseLogs, logs, metrics, stats };

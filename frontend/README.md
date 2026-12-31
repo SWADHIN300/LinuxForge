@@ -33,7 +33,11 @@ Open [Documentation](http://localhost:3000/docs) or the [Dashboard](http://local
 
 **Docker** uses the local daemon through the Express server. Choose **Run Container → Docker → alpine:3.22** and keep the suggested command to print the current time every ten seconds. The dashboard only manages containers with its own label. The shell runs as UID 65534 with a 256 MiB memory limit, one CPU and 128 processes per container. Try `id` in **Terminal**. Logs and Performance refresh automatically while open. The API keeps up to 3,600 recent samples per monitored container in memory.
 
-Use **Stop**, **Restart** or **Stopped → Start**. Stop a container before deleting it. Auto-restart supports Never, Always, Unless stopped and On failure (up to five retries). Launches use local tags allowed by `LINUXFORGE_IMAGES` in the backend environment. Choose trusted images with a shell and a writable `/tmp`.
+Use **Stop**, **Restart** or **Stopped → Start**. Stop a container before deleting it. Auto-restart supports Never, Always, Unless stopped and On failure (up to five retries).
+
+In **Run Container → Docker**, choose a local image or type a public image like `busybox:1.37` and select **Pull from Docker Hub**. A missing tag defaults to `latest`. The backend setting `LINUXFORGE_IMAGES` optionally restricts both pulls and launches. Use trusted images compatible with the unprivileged account. Leave **Command** blank for the default command.
+
+**Add port** publishes a container port on `127.0.0.1` over TCP or UDP. **Add volume** creates or reuses a named volume with read/write or read-only access. Pull `alpine:3.22` once to initialize new volumes. The dashboard shows the mappings after launch. Named volumes survive deletion. Try the [web server walkthrough](../README.md#run-a-local-web-server) to see both features together.
 
 **LinuxForge C engine** uses the separate registry and workflow below. Its stack, network, checkpoint and commit tools operate on C engine records.
 

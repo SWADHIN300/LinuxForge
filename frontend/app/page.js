@@ -80,6 +80,7 @@ export default function DashboardPage() {
       : docker || result.status === 'exited' ? `Created ${result.name || result.id}. Its process has exited.`
         : `The engine saved ${result.id} as a simulation. It won't appear in the live list.`);
     inventory.refresh();
+    if (docker) runtime.refresh();
   }
 
   async function control(container, action, restart) {
@@ -186,6 +187,19 @@ export default function DashboardPage() {
                 <p className="break-all font-mono text-xs leading-5 text-[#b4b9ca]">
                   {c.runtime === 'docker' ? 'Docker' : c.runtime_mode || 'LinuxForge'} · {c.id} · {c.image || 'rootfs'}{c.ip && ` · ${c.ip}`}
                 </p>
+                {c.ports?.map(({ host, container, protocol }) => (
+                  <p key={host + protocol} className="break-all font-mono text-xs text-[#c2c6d6]">
+                    {c.runtime_live && protocol === 'tcp' ?
+                      <a className="text-[#adc6ff] underline" target="_blank" rel="noopener noreferrer"
+                        href={`http://127.0.0.1:${host}`}>127.0.0.1:{host}</a> : `127.0.0.1:${host}`}
+                    {' → '}{container}/{protocol}
+                  </p>
+                ))}
+                {c.volumes?.map(({ name, target, readOnly }) => (
+                  <p key={target} className="break-all font-mono text-xs text-[#c2c6d6]">
+                    Volume {name} → {target} ({readOnly ? 'read-only' : 'read/write'})
+                  </p>
+                ))}
                 {c.created_at && <p className="text-xs text-[#a2a6b4]">Created {createdOn(c.created_at)}
                   {c.restart_count > 0 && ` · Restarts ${c.restart_count}`}
                   {c.status === 'exited' && ` · Exit code ${c.exit_code}`}

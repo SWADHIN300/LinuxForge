@@ -104,7 +104,8 @@ export default function DocumentationPage() {
           <Section id="workflow">
             <ol className="list-decimal space-y-4 pl-6 marker:font-mono marker:text-[#4cd7f6] [&_li]:pl-2">
               <li>
-                <strong>Choose an image.</strong> For Docker, pull Alpine during setup and select it in the launch form.
+                <strong>Choose an image.</strong> In the local Docker launch form, choose a local tag or enter a trusted public
+                image like <code>busybox:1.37</code> and select <strong>Pull from Docker Hub</strong>.
                 For the C engine, open <Link href="/registry">Container Registry</Link> and note an
                 image name and tag. To add one, select <strong>Create Image</strong> and import a root filesystem
                 archive or build from a directory on the engine host.
@@ -112,6 +113,9 @@ export default function DocumentationPage() {
               <li>
                 <strong>Launch it.</strong> Open <Link href="/#run-container">Run Container</Link>, select the image
                 and give the container a name. Keep the default command or enter one the image supports.
+                For a Docker web server, choose <strong>Add port</strong> and map a host port to the port the app listens on.
+                Use <strong>Add volume</strong> to mount a named volume at a directory like <code>/data</code>.
+                Pull <code>alpine:3.22</code> once to prepare new volumes. Reuse a volume name to keep the files across containers.
                 Choose <strong>Launch Container</strong>. For several C engine services, <Link href="/stacks">Stack Manager</Link> accepts
                 a JSON file path such as <code>stacks/test.json</code>.
               </li>
@@ -167,7 +171,7 @@ export default function DocumentationPage() {
               For the C engine, stop the process and bring down its stack if applicable.
               Find the record with <code>./mycontainer_linux commit ls</code>, then replace <code>&lt;id&gt;</code> in <code>./mycontainer_linux rm &lt;id&gt;</code> with
               the exact ID. Removal permanently deletes local container files, logs and statistics.
-              Images and host volumes remain.
+              Images, named Docker volumes and host volumes remain.
             </p>
           </Section>
 
