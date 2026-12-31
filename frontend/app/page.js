@@ -6,6 +6,7 @@ import StatusDot from '@/components/StatusDot';
 import HealthBadge from '@/components/HealthBadge';
 import RunContainer, { RestartPolicy } from '@/components/RunContainer';
 import ContainerTerminal from '@/components/ContainerTerminal';
+import RepositoryDialog from '@/components/RepositoryDialog';
 import { containersApi, registryApi } from '@/lib/api';
 import useEngineQuery from '@/lib/useEngineQuery';
 
@@ -48,6 +49,7 @@ export default function DashboardPage() {
   const otherStates = stopped.some((c) => !stoppedStates.includes(c.status));
   const [showStopped, setShowStopped] = useState(false);
   const [runOpen, setRunOpen] = useState(false);
+  const [repositoryDialog, setRepositoryDialog] = useState(null);
   const [terminal, setTerminal] = useState(null);
   const [busy, setBusy] = useState('');
   const deleteDialog = useRef(null);
@@ -96,6 +98,8 @@ export default function DashboardPage() {
       const name = container.name || container.id;
       if (action === 'policy') {
         setNotice(`Updated the restart policy for ${name}.`);
+      } else if (action === 'unshare') {
+        setNotice(`Stopped sharing ${name}.`);
       } else {
         const active = isRunning(result);
         setShowStopped(!active);
@@ -140,9 +144,14 @@ export default function DashboardPage() {
     <div className="space-y-6 animate-fade-in">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-['Space_Grotesk'] text-4xl font-bold tracking-tight">Dashboard</h1>
-        <button onClick={openRun} className="flex items-center gap-2 rounded-xl bg-[#adc6ff] px-5 py-3 font-semibold text-[#002e6a] transition hover:bg-[#d8e2ff] active:scale-95">
-          <span aria-hidden="true" className="material-symbols-outlined">add</span>Run Container
-        </button>
+        <div className="flex flex-wrap gap-3">
+          {!practice && <button onClick={() => setRepositoryDialog({})} className="flex items-center gap-2 rounded-xl border border-[#424754] px-4 py-3 font-semibold text-[#adc6ff] hover:bg-[#adc6ff]/10">
+            <span aria-hidden="true" className="material-symbols-outlined">deployed_code</span>Deploy repository
+          </button>}
+          <button onClick={openRun} className="flex items-center gap-2 rounded-xl bg-[#adc6ff] px-5 py-3 font-semibold text-[#002e6a] transition hover:bg-[#d8e2ff] active:scale-95">
+            <span aria-hidden="true" className="material-symbols-outlined">add</span>Run Container
+          </button>
+        </div>
       </header>
 
       <div className="grid grid-cols-3 overflow-hidden rounded-xl bg-[#1c1b1d] sm:gap-5 sm:bg-transparent">
@@ -198,6 +207,9 @@ export default function DashboardPage() {
                     {' → '}{container}/{protocol}
                   </p>
                 ))}
+                {!practice && c.publicUrl && <p className="break-all text-sm text-[#4cd7f6]">
+                  Public link · <a className="underline" target="_blank" rel="noopener noreferrer" href={c.publicUrl}>{c.publicUrl}</a>
+                </p>}
                 {c.volumes?.map(({ name, target, readOnly }) => (
                   <p key={target} className="break-all font-mono text-xs text-[#c2c6d6]">
                     Volume {name} → {target} ({readOnly ? 'read-only' : 'read/write'})
@@ -215,6 +227,9 @@ export default function DashboardPage() {
                     <RestartPolicy compact value={c.restart} onChange={(value) => control(c, 'policy', value)} />
                     {isRunning(c) ? (
                       <div className="flex flex-wrap">
+                        {!practice && c.repository && (c.publicUrl
+                          ? <Action icon="link_off" onClick={() => control(c, 'unshare')}>Stop sharing</Action>
+                          : <Action icon="share" onClick={() => setRepositoryDialog({ app: c })}>Share publicly</Action>)}
                         <Action icon="terminal" onClick={() => setTerminal(c)}>Terminal</Action>
                         <Action icon="restart_alt" onClick={() => control(c, 'restart')}>Restart</Action>
                         <Action icon="stop" danger onClick={() => control(c, 'stop')}>Stop</Action>
@@ -262,6 +277,15 @@ export default function DashboardPage() {
       </dialog>
 
       {runOpen && <RunContainer runtime={runtime} registry={registry} onLaunch={launched} onClose={() => setRunOpen(false)} />}
+      {repositoryDialog && <RepositoryDialog app={repositoryDialog.app} onClose={() => setRepositoryDialog(null)}
+        onComplete={result => {
+          setRepositoryDialog(null);
+          if (result) return launched(result, result.image, true);
+          setError('');
+          setNotice(`Public sharing is on for ${repositoryDialog.app.name}. Anyone with the link can access the app.`);
+          inventory.refresh();
+          runtime.refresh();
+        }} />}
       {terminal && <ContainerTerminal container={terminal} onClose={() => setTerminal(null)} />}
     </div>
   );

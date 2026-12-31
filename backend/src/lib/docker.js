@@ -2,10 +2,12 @@ const Docker = require('dockerode');
 const { randomBytes } = require('node:crypto');
 const { createInterface } = require('node:readline');
 const { fail, allowed, bindings, mounts, volumePrefix } = require('./dockerOptions');
+const sharing = require('./sharing');
 
 const docker = new Docker();
 const label = 'io.linuxforge.managed';
 const managed = 'dashboard-v1';
+const repoLabel = 'io.linuxforge.repository';
 const histories = new Map();
 
 function isDocker(id) {
@@ -99,6 +101,8 @@ function describe(info) {
         id: info.Id.slice(0, 12),
         name: info.Name.replace(/^\//, ''),
         image: info.Config.Image,
+        repository: info.Config.Labels?.[repoLabel] === 'true',
+        publicUrl: sharing.publicUrl(info.Id.slice(0, 12)),
         runtime: 'docker',
         runtime_mode: 'Docker',
         status: state.Status,
@@ -144,7 +148,7 @@ async function list(all) {
     return rows.filter(row => row && (all || row.runtime_live));
 }
 
-async function launch({ image, name, command = '', restart = 'no', ports, volumes }) {
+async function launch({ image, name, command = '', restart = 'no', ports, volumes }, repository = false) {
     const restartPolicy = policy(restart);
     const PortBindings = bindings(ports);
     const Mounts = mounts(volumes);
@@ -158,7 +162,7 @@ async function launch({ image, name, command = '', restart = 'no', ports, volume
     for (const source of new Set(Mounts.map(m => m.Source))) await prepareVolume(source);
     const container = await docker.createContainer({
         Image: image, name: name || 'lf-' + randomBytes(5).toString('hex'),
-        Labels: { [label]: managed },
+        Labels: { [label]: managed, [repoLabel]: String(repository) },
         User: '65534:65534',
         ExposedPorts: Object.fromEntries(Object.keys(PortBindings).map(key => [key, {}])),
         ...(command.trim() ? { Cmd: ['/bin/sh', '-c', command] } : {}),
@@ -180,7 +184,9 @@ async function launch({ image, name, command = '', restart = 'no', ports, volume
 
 async function action(id, op, restart) {
     const { container, row } = await owned(id);
+    if (['stop', 'restart', 'remove', 'unshare'].includes(op)) await sharing.stop(id);
     switch (op) {
+        case 'unshare': break;
         case 'start': await container.start(); break;
         case 'stop': await container.stop({ t: 5 }); break;
         case 'restart': await container.restart({ t: 5 }); break;
@@ -248,3 +254,5 @@ async function stats(id, minutes) {
 }
 
 module.exports = { fail, isDocker, policy, images, pull, volumes, owned, list, launch, action, parseLogs, logs, metrics, stats };
+module.exports.share = (id, signal, progress) => sharing.shareApp(docker, module.exports, id, signal, progress);
+module.exports.revokeOrphans = () => sharing.revokeOrphans(docker);

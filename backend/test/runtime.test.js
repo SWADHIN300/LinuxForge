@@ -44,6 +44,9 @@ test('only liveness is public, including when no key is configured', async () =>
 
 test('validate IDs, policies and launch options before contacting the daemon', async () => {
     await api('containers/main/start', {}, 400);
+    await api('containers/deploy', { source: 'https://example.com/project' }, 400);
+    await api('containers/abcd1234abcd/share', {}, 400);
+    await api('containers/main/unshare', {}, 400);
     await api('containers/abcd1234/terminal', {}, 400);
     await api('containers/run', { runtime: 'docker', image: 'test', restart: 'invalid' }, 400);
     assert.equal(docker.policy('on-failure').MaximumRetryCount, 5);

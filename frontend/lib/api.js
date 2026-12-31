@@ -22,8 +22,8 @@ async function request(url, options = {}) {
   return res.json();
 }
 
-async function pullImage(image, onStatus, signal) {
-  const stream = await request('/containers/pull', { method: 'POST', body: JSON.stringify({ image }), signal });
+async function streamTask(path, body, key, onStatus, signal) {
+  const stream = await request(path, { method: 'POST', body: JSON.stringify(body), signal });
   const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
   let pending = '';
   let result;
@@ -37,13 +37,13 @@ async function pullImage(image, onStatus, signal) {
         const event = JSON.parse(line);
         if (event.error) throw new Error(event.error);
         if (event.status) onStatus(event.status);
-        if (event.image) result = event.image;
+        if (event[key]) result = event[key];
       }
     }
   } finally {
     reader.releaseLock();
   }
-  if (!result) throw new Error('Image download was interrupted.');
+  if (!result) throw new Error('Docker operation was interrupted.');
   return result;
 }
 
@@ -60,7 +60,9 @@ export const containersApi = {
   live: () => api.get('/containers'),
   inventory: () => api.get('/containers?all=1'),
   runtime: () => api.get('/containers/runtime'),
-  pull: pullImage,
+  pull: (image, progress, signal) => streamTask('/containers/pull', { image }, 'image', progress, signal),
+  deploy: (body, progress, signal) => streamTask('/containers/deploy', body, 'container', progress, signal),
+  share: (id, progress, signal) => streamTask('/containers/' + encodeURIComponent(id) + '/share', { public: true }, 'url', progress, signal),
   control: (id, action, body = {}) => api.post(`/containers/${encodeURIComponent(id)}/${action}`, body),
   remove: (id) => api.delete(`/containers/${encodeURIComponent(id)}`),
   run: (payload) => api.post('/containers/run', payload),

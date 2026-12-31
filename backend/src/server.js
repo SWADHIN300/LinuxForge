@@ -9,6 +9,17 @@ const app = require('./app');
 
 const port = Number(process.env.PORT || 3001);
 
-app.listen(port, '127.0.0.1', () => {
+const server = app.listen(port, '127.0.0.1', () => {
     console.log(`mycontainer backend listening on ${port}`);
+    require('./lib/docker').revokeOrphans().catch(error => {
+        console.warn('Could not check for leftover public links:', error.message);
+    });
 });
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, async () => {
+        server.close();
+        await require('./lib/sharing').stopAll();
+        process.exit(0);
+    });
+}

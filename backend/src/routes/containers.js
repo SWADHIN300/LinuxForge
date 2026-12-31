@@ -3,6 +3,7 @@ const express = require('express');
 const { asyncHandler, requireString } = require('../lib/http');
 const { bridge } = require('../lib/simulator');
 const docker = require('../lib/docker');
+const repository = require('../lib/repository');
 const { hubImage } = require('../lib/dockerOptions');
 
 const router = express.Router();
@@ -16,25 +17,43 @@ router.get('/runtime', asyncHandler(async (_req, res) => {
     }
 }));
 
-// Stream one JSON object per line so long downloads can report progress.
-router.post('/pull', asyncHandler(async (req, res) => {
-    const image = hubImage(requireString(req.body?.image, 'image'));
+// Emit progress while Docker is working and cancel unfinished work on disconnect.
+async function streamTask(res, work) {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15 * 60 * 1000)]);
     res.on('close', () => controller.abort());
     res.type('application/x-ndjson');
-    const send = event => res.write(JSON.stringify(event) + '\n');
-    send({ status: 'Connecting to Docker Hub…' });
-    const heartbeat = setInterval(() => send({ status: 'Waiting for Docker…' }), 10000);
+    const send = event => !res.destroyed && res.write(JSON.stringify(event) + '\n');
+    const heartbeat = setInterval(() => send({}), 10000);
     try {
-        await docker.pull(image, signal, status => send({ status }));
-        send({ image });
+        send(await work(signal, status => send({ status })));
     } catch (error) {
-        send({ error: error.message || 'Could not pull image.' });
+        send({ error: signal.aborted ? 'Operation cancelled or timed out.' : error.message || 'Docker operation failed.' });
     } finally {
         clearInterval(heartbeat);
         res.end();
     }
+}
+
+router.post('/pull', asyncHandler(async (req, res) => {
+    const image = hubImage(requireString(req.body?.image, 'image'));
+    await streamTask(res, async (signal, progress) => {
+        progress('Connecting to Docker Hub…');
+        await docker.pull(image, signal, progress);
+        return { image };
+    });
+}));
+
+router.post('/deploy', asyncHandler(async (req, res) => {
+    const options = repository.settings(req.body);
+    await streamTask(res, async (signal, progress) => ({
+        container: await repository.deploy(options, signal, progress),
+    }));
+}));
+
+router.post('/:id/share', asyncHandler(async (req, res) => {
+    if (req.body?.public !== true) return res.status(400).json({ error: 'Confirm public access to this app.' });
+    await streamTask(res, (signal, progress) => docker.share(req.params.id, signal, progress));
 }));
 
 router.get('/', asyncHandler(async (req, res) => {
@@ -51,7 +70,7 @@ router.get('/', asyncHandler(async (req, res) => {
 }));
 
 router.use('/:id/terminal', require('./terminal'));
-for (const op of ['start', 'stop', 'restart', 'policy']) {
+for (const op of ['start', 'stop', 'restart', 'policy', 'unshare']) {
     router.post('/:id/' + op, asyncHandler(async (req, res) => {
         res.json(await docker.action(req.params.id, op, req.body?.restart));
     }));

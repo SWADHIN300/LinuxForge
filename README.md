@@ -63,6 +63,19 @@ For a production frontend build, run `npm run build` and `npm start` from `front
 
 The [practice dashboard](frontend/README.md#practice-on-vercel) opens without a login and simulates containers in your browser. Real controls are available on localhost.
 
+## Deploy a Git repository
+
+Use the [local dashboard](http://127.0.0.1:3000) with Git and the Docker CLI installed on the API machine. Use the same local Docker engine for the CLI and API. The hosted practice dashboard has no access to your machine.
+
+1. Select **Deploy repository**. Enter a public GitHub URL or choose **Local Git** and enter an absolute checkout path. LinuxForge clones committed files from the default branch unless you specify a branch or tag. For a monorepo, select a self-contained app directory such as `apps/web`.
+2. Set **App port** to the HTTP server's listening port. Choose a free **Local port** and select **Build and run**. For example, try `https://github.com/SWADHIN300/HaX` with app port `3000` and local port `18080`.
+3. Open the loopback link in **Running**. **Stop** leaves the container available under **Stopped → Start**. Auto-restart defaults to **Never**. To deploy new commits, build again with a fresh name and a free port.
+4. For a public preview, choose **Share publicly → Create public link**. Anyone with the temporary [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) link can reach the app. Keep your computer, Docker and the API running. **Stop sharing** revokes the link while the app stays local. Stopping or restarting the app also ends sharing. If the API crashes, stop the `linuxforge-share-<id>` helper in Docker or restart the API to clean it up.
+
+Only build repositories you trust. Dockerfiles and npm scripts execute code. LinuxForge uses a Dockerfile when present. Otherwise it supports npm projects with a start script, Vite builds producing `dist/`, and static directories with `index.html`. Custom servers should listen on `0.0.0.0` and run as UID 65534. Generated npm servers get `PORT` from the app port setting.
+
+Keep secrets out of Git. The build removes Git metadata, common credentials and `.env` files and rejects symlinks. Use `.dockerignore` to exclude other private files. For static sites, every file copied into the image's site directory is served. Setting `LINUXFORGE_IMAGES` disables repository builds.
+
 ## Run a local web server
 
 1. Open **Run Container → Docker**. Pull `alpine:3.22` once for volume setup if needed. Enter `busybox:1.37` under **Image** and pull it if missing. Only pull images you trust.
@@ -70,7 +83,7 @@ The [practice dashboard](frontend/README.md#practice-on-vercel) opens without a 
 3. Choose **Add port**. Set host and container to `8080` and keep TCP. Choose **Add volume**, enter `site`, set mount path to `/data` and keep write access.
 4. Launch and open [the published port](http://127.0.0.1:8080). In **Terminal**, run `echo Updated > /data/index.html` and refresh the page. Stop and delete the container, then repeat the launch with the same volume name. The page still says “Updated”.
 
-Ports bind to `127.0.0.1` on the Docker host. Use a free host port and make the application listen on all container interfaces. LinuxForge creates local Docker volumes named `linuxforge-<name>` and leaves them in place after container deletion. A new mount starts empty and hides existing files at its target. Use read-only access when the app only needs to read existing data. The dashboard does not accept host paths.
+Ports bind to `127.0.0.1` on the Docker host. Use a free host port and make the application listen on all container interfaces. LinuxForge creates local Docker volumes named `linuxforge-<name>` and leaves them in place after container deletion. A new mount starts empty and hides existing files at its target. Use read-only access when the app only needs to read existing data. Volume mounts accept named volumes only.
 
 The app runs as UID/GID 65534 with dropped capabilities, 256 MiB of memory and one CPU. Images that need root or extra configuration may fail. A custom command and the terminal require `/bin/sh`. The image's default working directory and entrypoint are preserved.
 
@@ -182,6 +195,7 @@ All routes below are relative to `/api`. Send JSON request bodies except for arc
 | --- | --- |
 | Availability and containers | `GET /healthz`, `GET /containers`, `POST /containers/run`, `DELETE /containers/:id` |
 | Docker | `GET /containers/runtime` lists available images and managed volume names. `POST /containers/pull` accepts `{"image":"busybox:1.37"}` and streams newline-delimited JSON with progress followed by `image` or `error`. Launch with `runtime: "docker"`. Use `GET /containers?all=1` for stopped rows and POST to `/containers/:id/start`, `/stop`, `/restart` or `/policy` with a `restart` value for policy updates. |
+| Repository deployments | POST `/containers/deploy` with `source`, numeric `hostPort` and `appPort`, and optional `branch`, `directory` and `name`. POST `/containers/:id/share` with `{"public":true}` for a public preview. These stream progress and finish with `container`, `url` or `error`. POST `/containers/:id/unshare` revokes access. |
 | Terminal | POST to `/containers/:id/terminal` with `cols` and `rows`. Append the returned session ID and POST input or DELETE to close. Idle sessions expire after 60 seconds. |
 | Logs | `GET /logs`, `GET /logs/:id?tail=10`, `DELETE /logs/:id` |
 | Statistics and health | `GET /stats`, `GET /stats/:id`, `GET /stats/:id?history=60` (minutes), `GET /health`, `GET /health/:id`, `POST /health/:id/run` |
@@ -215,6 +229,8 @@ curl -sS http://localhost:3000/api/containers/run \
 ```
 
 ## Verification
+
+From `backend/`, run `TEST_REPO=1 npm test` in Bash to build a disposable local Git project and verify HTTP access and helper networking without publishing anything.
 
 GitHub Actions runs on pushes to main and pull requests. To run the API tests locally, use `cd backend && npm test`. With Docker running and `alpine:3.22` cached, run `TEST_DOCKER=1 TEST_PULL=1 npm test` in Bash to check the container lifecycle, port publishing, volume persistence and a public BusyBox pull. Omit `TEST_PULL=1` to skip the network download.
 
