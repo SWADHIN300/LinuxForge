@@ -92,6 +92,8 @@ int read_container_state(const char *container_id, ContainerState *state) {
         strncpy(state->name, v, sizeof(state->name) - 1);
     if ((v = json_get(&obj, "status")))
         strncpy(state->status, v, sizeof(state->status) - 1);
+    if ((v = json_get(&obj, "failure_reason")))
+        strncpy(state->failure_reason, v, sizeof(state->failure_reason) - 1);
     if ((v = json_get(&obj, "pid")))
         state->pid = atoi(v);
     if ((v = json_get(&obj, "image")))
@@ -434,7 +436,8 @@ int commit_list_containers(int json_output, int live_only) {
 
         ContainerState *state = &states[count];
         if (read_container_state(entry->d_name, state) != 0) continue;
-        live[count] = strcmp(state->id, entry->d_name) == 0 &&
+        live[count] = strcmp(state->status, "failed") != 0 &&
+                      strcmp(state->id, entry->d_name) == 0 &&
                       cgroup_has_process(state->id, state->pid);
         if (live_only && !live[count]) continue;
         if (live[count]) strcpy(state->status, "running");
@@ -453,6 +456,8 @@ int commit_list_containers(int json_output, int live_only) {
             json_set(&obj, "id", states[i].id);
             json_set(&obj, "name", states[i].name);
             json_set(&obj, "status", states[i].status);
+            if (states[i].failure_reason[0])
+                json_set(&obj, "failure_reason", states[i].failure_reason);
             json_set_raw(&obj, "runtime_live", live[i] ? "true" : "false");
             json_set(&obj, "health_status", states[i].health_status);
             json_set(&obj, "image", states[i].image);
@@ -488,6 +493,8 @@ int commit_list_containers(int json_output, int live_only) {
                    states[i].image,
                    states[i].ip,
                    ago);
+            if (states[i].failure_reason[0])
+                printf("  Reason: %s\n", states[i].failure_reason);
         }
 
         if (count == 0) {

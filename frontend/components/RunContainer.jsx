@@ -81,7 +81,7 @@ export default function RunContainer({ runtime, registry, onClose, onLaunch }) {
             <p className="mt-2 text-xs font-normal leading-relaxed text-[#c2c6d6]">
               {process.env.NEXT_PUBLIC_PRACTICE === 'true' ? 'Practice mode simulates launches without running your command.' :
                 runtime.loading ? 'Checking runtimes…' : docker ? 'Uses images already downloaded to the Docker host.' :
-                'Uses the LinuxForge registry. If live startup fails, the engine may save a simulation.'}
+                'Uses the LinuxForge registry. An engine running without root privileges simulates launches. Failed starts are saved with a reason.'}
             </p>
             {!runtime.loading && !runtime.data?.available && <p className="mt-2 text-xs font-normal text-[#ffcf99]">
               {runtime.error || runtime.data?.error || 'Docker is unavailable.'}

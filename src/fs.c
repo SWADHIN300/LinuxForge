@@ -89,9 +89,7 @@ int setup_rootfs(const char *rootfs_path,
 
     if (fs_mount_point(proc_path, sizeof(proc_path), rootfs_path, "proc", 0555) != 0 ||
         fs_mount_point(sys_path, sizeof(sys_path), rootfs_path, "sys", 0555) != 0 ||
-        fs_mount_point(dev_path, sizeof(dev_path), rootfs_path, "dev", 0755) != 0 ||
-        fs_mount_point(pts_path, sizeof(pts_path), rootfs_path, "dev/pts", 0755) != 0 ||
-        fs_mount_point(shm_path, sizeof(shm_path), rootfs_path, "dev/shm", 01777) != 0) {
+        fs_mount_point(dev_path, sizeof(dev_path), rootfs_path, "dev", 0755) != 0) {
         return -1;
     }
 
@@ -105,6 +103,12 @@ int setup_rootfs(const char *rootfs_path,
 
     if (mount("tmpfs", dev_path, "tmpfs",
               MS_NOSUID | MS_STRICTATIME, "mode=755,size=64k") != 0) {
+        return -1;
+    }
+
+    /* Create these in the new /dev, where the mounts will be visible. */
+    if (fs_mount_point(pts_path, sizeof(pts_path), rootfs_path, "dev/pts", 0755) != 0 ||
+        fs_mount_point(shm_path, sizeof(shm_path), rootfs_path, "dev/shm", 01777) != 0) {
         return -1;
     }
 

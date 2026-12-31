@@ -212,6 +212,18 @@ int cgroup_has_process(const char *container_id, pid_t pid) {
     return found;
 }
 
+void remove_empty_cgroups(const char *container_id) {
+    const char *roots[] = {"/sys/fs/cgroup/mycontainer", "/sys/fs/cgroup/cpu/mycontainer",
+                           "/sys/fs/cgroup/memory/mycontainer", "/sys/fs/cgroup/cpuset/mycontainer"};
+    char path[MAX_PATH_LEN];
+    if (!container_id || strlen(container_id) != ID_LEN ||
+        strspn(container_id, "0123456789abcdef") != ID_LEN) return;
+    for (size_t i = 0; i < sizeof(roots) / sizeof(roots[0]); i++) {
+        if (cg_path(path, sizeof(path), roots[i], container_id) == 0)
+            rmdir(path); /* The kernel rejects removal of populated groups. */
+    }
+}
+
 int setup_cgroups(const char *container_id, pid_t pid, const char *cpuset) {
     if (!container_id || pid <= 0) {
         errno = EINVAL;

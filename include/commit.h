@@ -18,7 +18,8 @@
 typedef struct {
     char id[16];
     char name[64];
-    char status[16];       /* "running", "stopped", "exited" */
+    char status[16];
+    char failure_reason[MAX_LINE];
     int  pid;
     char image[96];        /* "alpine:3.18" */
     char command[256];     /* command invoked inside the container */

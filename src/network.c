@@ -381,19 +381,12 @@ int network_assign_ip(const char *container_id, char *ip_out, char *ipv6_out) {
  * SETUP CONTAINER NETWORKING
  * ================================================================ */
 
-int network_setup_container(const char *container_id, pid_t container_pid) {
-    if (!container_id) return -1;
+const char *network_setup_container(const char *container_id, pid_t container_pid) {
+    if (!container_id) return "Missing container ID";
 
     char cmd[MAX_CMD_LEN];
     char ip[32];
     char ipv6[64];
-
-    printf("Setting up network for container %s (PID %d)...\n",
-           container_id, container_pid);
-
-    /* Step a: Create veth pair */
-    printf("  Creating veth pair...            ");
-    fflush(stdout);
 
     char veth_host[32];
     snprintf(veth_host, sizeof(veth_host), "veth_%s", container_id);
@@ -401,104 +394,77 @@ int network_setup_container(const char *container_id, pid_t container_pid) {
     snprintf(cmd, sizeof(cmd),
              "ip link add %s type veth peer name eth0 netns %d 2>/dev/null",
              veth_host, container_pid);
-    if (system(cmd) != 0) {
-        printf("✗\n");
-        fprintf(stderr, "Error: failed to create veth pair\n");
-        return -1;
-    }
-    printf("✓\n");
+    if (system(cmd) != 0) return "Failed to create network veth pair";
 
-    /* Step b: Attach host side to bridge */
-    printf("  Attaching to bridge...           ");
-    fflush(stdout);
-
+    /* Attach host side to bridge */
     snprintf(cmd, sizeof(cmd),
              "ip link set %s master %s 2>/dev/null",
              veth_host, BRIDGE_NAME);
-    system(cmd);
+    if (system(cmd) != 0) return "Failed to attach veth to " BRIDGE_NAME;
 
     snprintf(cmd, sizeof(cmd),
              "ip link set %s up 2>/dev/null", veth_host);
-    system(cmd);
-    printf("✓\n");
+    if (system(cmd) != 0) return "Failed to bring up host veth";
 
-    /* Step c: Configure container side */
-    printf("  Configuring container network... ");
-    fflush(stdout);
-
-    /* Assign IP */
-    if (network_assign_ip(container_id, ip, ipv6) != 0) {
-        printf("✗\n");
-        return -1;
-    }
+    if (network_assign_ip(container_id, ip, ipv6) != 0) return "Failed to allocate network addresses";
 
     /* Set IP inside namespace */
     snprintf(cmd, sizeof(cmd),
              "nsenter --net=/proc/%d/ns/net -- "
              "ip addr add %s/24 dev eth0 2>/dev/null",
              container_pid, ip);
-    system(cmd);
+    if (system(cmd) != 0) return "Failed to assign IPv4 address";
 
     snprintf(cmd, sizeof(cmd),
              "nsenter --net=/proc/%d/ns/net -- "
              "ip -6 addr add %s/64 dev eth0 2>/dev/null",
              container_pid, ipv6);
-    system(cmd);
+    if (system(cmd) != 0) return "Failed to assign IPv6 address";
 
     /* Bring up eth0 */
     snprintf(cmd, sizeof(cmd),
              "nsenter --net=/proc/%d/ns/net -- "
              "ip link set eth0 up 2>/dev/null",
              container_pid);
-    system(cmd);
+    if (system(cmd) != 0) return "Failed to bring up eth0";
 
     /* Bring up loopback */
     snprintf(cmd, sizeof(cmd),
              "nsenter --net=/proc/%d/ns/net -- "
              "ip link set lo up 2>/dev/null",
              container_pid);
-    system(cmd);
+    if (system(cmd) != 0) return "Failed to bring up loopback";
 
     /* Add default route */
     snprintf(cmd, sizeof(cmd),
              "nsenter --net=/proc/%d/ns/net -- "
              "ip route add default via %s 2>/dev/null",
              container_pid, BRIDGE_IP);
-    system(cmd);
+    if (system(cmd) != 0) return "Failed to add IPv4 route";
 
     snprintf(cmd, sizeof(cmd),
              "nsenter --net=/proc/%d/ns/net -- "
              "ip -6 route add default via %s dev eth0 2>/dev/null",
              container_pid, BRIDGE_IPV6);
-    system(cmd);
-    printf("✓\n");
+    if (system(cmd) != 0) return "Failed to add IPv6 route";
 
     /* Step d: Save connection to state */
     NetworkState state;
-    if (network_read_state(&state) != 0) return -1;
+    if (network_read_state(&state) != 0) return "Failed to read network state";
 
-    if (state.connection_count < MAX_CONNECTIONS) {
-        NetConnection *c = &state.connections[state.connection_count];
-        memset(c, 0, sizeof(NetConnection));
-        strncpy(c->container_id, container_id, sizeof(c->container_id) - 1);
-        strncpy(c->veth_host, veth_host, sizeof(c->veth_host) - 1);
-        strncpy(c->veth_container, "eth0", sizeof(c->veth_container) - 1);
-        strncpy(c->ip, ip, sizeof(c->ip) - 1);
-        strncpy(c->ipv6, ipv6, sizeof(c->ipv6) - 1);
-        c->connected_count = 0;
-        state.connection_count++;
-    }
+    if (state.connection_count >= MAX_CONNECTIONS) return "Network connection limit reached";
+    NetConnection *c = &state.connections[state.connection_count];
+    memset(c, 0, sizeof(NetConnection));
+    strncpy(c->container_id, container_id, sizeof(c->container_id) - 1);
+    strncpy(c->veth_host, veth_host, sizeof(c->veth_host) - 1);
+    strncpy(c->veth_container, "eth0", sizeof(c->veth_container) - 1);
+    strncpy(c->ip, ip, sizeof(c->ip) - 1);
+    strncpy(c->ipv6, ipv6, sizeof(c->ipv6) - 1);
+    c->connected_count = 0;
+    state.connection_count++;
 
-    if (network_write_state(&state) != 0) return -1;
-
-    printf("\nContainer %s network configured:\n", container_id);
-    printf("  IP:   %s/24\n", ip);
-    printf("  IPv6: %s/64\n", ipv6);
-    printf("  Veth: %s ↔ eth0\n", veth_host);
-    printf("  Gateway: %s\n", BRIDGE_IP);
-    printf("  IPv6 Gateway: %s\n", BRIDGE_IPV6);
-
-    return 0;
+    if (network_write_state(&state) != 0) return "Failed to save network state";
+    return NULL;
 }
 
 /* ================================================================

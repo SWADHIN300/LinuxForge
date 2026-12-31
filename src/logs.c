@@ -123,7 +123,7 @@ int logs_init(const char *container_id) {
     }
 
     get_timestamp(timestamp, sizeof(timestamp));
-    snprintf(header, sizeof(header), "=== Container started %s ===\n", timestamp);
+    snprintf(header, sizeof(header), "=== Container log %s ===\n", timestamp);
     if (write(fd, header, strlen(header)) < 0) {
         fprintf(stderr, "Error: cannot write log header for %s: %s\n",
                 container_id, strerror(errno));

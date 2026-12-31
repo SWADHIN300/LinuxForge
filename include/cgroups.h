@@ -17,6 +17,7 @@
  * Returns 0 on success, -1 on error.
  */
 int setup_cgroups(const char *container_id, pid_t pid, const char *cpuset);
+void remove_empty_cgroups(const char *container_id);
 int cgroup_has_process(const char *container_id, pid_t pid);
 
 #endif /* CGROUPS_H */

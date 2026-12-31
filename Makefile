@@ -78,6 +78,10 @@ test-commit: $(TARGET)
 test-json: $(TARGET)
 	python3 ./test_json.py
 
+.PHONY: test-startup
+test-startup: $(TARGET)
+	unshare --mount --pid --fork --mount-proc --net python3 -B test_startup.py
+
 .PHONY: test-contained
 test-contained: $(TARGET)
 	python3 ./test_contained.py

@@ -77,7 +77,7 @@ export default function DashboardPage() {
     setError('');
     setNotice(result.runtime_live
       ? `Started ${result.name || result.id} from ${image}.`
-      : docker ? `Created ${result.name || result.id}. Its process has exited.`
+      : docker || result.status === 'exited' ? `Created ${result.name || result.id}. Its process has exited.`
         : `The engine saved ${result.id} as a simulation. It won't appear in the live list.`);
     inventory.refresh();
   }

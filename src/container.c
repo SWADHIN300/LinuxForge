@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -44,7 +45,7 @@ typedef struct {
     int env_count;
     Volume volumes[MAX_VOLUMES];
     int volume_count;
-    int sync_fd;
+    int sync[2];
 } ContainerRuntimeConfig;
 
 static int has_flag_local(int argc, char *argv[], const char *flag) {
@@ -156,7 +157,7 @@ static int container_default_command(const char *image_ref, char *out, size_t ou
     return 0;
 }
 
-static int container_extract_image(const char *image_ref, const char *dest_path) {
+static int container_extract_image(const char *image_ref, const char *dest_path, char *reason) {
     char name[64];
     char tag[32];
     Image image;
@@ -166,17 +167,19 @@ static int container_extract_image(const char *image_ref, const char *dest_path)
 
     if (split_name_tag(image_ref, name, sizeof(name), tag, sizeof(tag)) != 0 ||
         registry_find(name, tag, &image) != 0) {
-        fprintf(stderr, "Error: image %s not found\n", image_ref);
+        snprintf(reason, MAX_LINE, "Image %s not found", image_ref);
         return -1;
     }
 
-    if (mkdir_p(dest_path) != 0) return -1;
+    snprintf(reason, MAX_LINE, "Failed to extract image %s", image_ref);
     if (format_buffer(cmd, sizeof(cmd), "tar -xzf \"%s\" -C \"%s\" 2>/dev/null",
                       image.rootfs_path, dest_path) != 0) {
         return -1;
     }
 
-    return system(cmd) == 0 ? 0 : -1;
+    if (system(cmd) != 0) return -1;
+    reason[0] = '\0';
+    return 0;
 }
 
 static int container_register_network_stub(const char *container_id, const char *name,
@@ -217,13 +220,16 @@ static int container_update_state(const char *container_id,
                                   const char *status,
                                   int pid,
                                   const char *ip,
-                                  const char *ipv6) {
+                                  const char *ipv6,
+                                  const char *reason) {
     JsonObject state;
     char pid_str[16];
 
     if (container_load_state_json(container_id, &state) != 0) return -1;
 
-    if (status) json_set(&state, "status", status);
+    json_set(&state, "status", status);
+    json_set_raw(&state, "runtime_live", pid > 0 ? "true" : "false");
+    if (reason) json_set(&state, "failure_reason", reason);
     if (pid >= 0) {
         snprintf(pid_str, sizeof(pid_str), "%d", pid);
         json_set_raw(&state, "pid", pid_str);
@@ -272,8 +278,7 @@ static int container_prepare_runtime_config(ContainerRuntimeConfig *cfg,
                                             char **envs,
                                             int env_count,
                                             Volume *volumes,
-                                            int volume_count,
-                                            int sync_fd) {
+                                            int volume_count) {
     if (!cfg) return -1;
 
     memset(cfg, 0, sizeof(*cfg));
@@ -287,7 +292,6 @@ static int container_prepare_runtime_config(ContainerRuntimeConfig *cfg,
     strncpy(cfg->security_profile, security_profile ? security_profile : "none",
             sizeof(cfg->security_profile) - 1);
     strncpy(cfg->command, command, sizeof(cfg->command) - 1);
-    cfg->sync_fd = sync_fd;
 
     if (container_log_path(container_id, cfg->log_path, sizeof(cfg->log_path)) != 0) {
         return -1;
@@ -329,102 +333,183 @@ static int container_redirect_logs(const char *log_path) {
     return 0;
 }
 
-static int container_exec_payload(const ContainerRuntimeConfig *cfg) {
+/* One packet per message. A closed peer means startup was interrupted. */
+static int startup_send(int fd, const char *message) {
+    size_t len = strlen(message);
+    return TEMP_FAILURE_RETRY(send(fd, message, len, MSG_NOSIGNAL)) == (ssize_t)len ? 0 : -1;
+}
+
+static int startup_error(int fd, const char *stage) {
+    char reason[MAX_LINE];
+    snprintf(reason, sizeof(reason), "%s: %s", stage, strerror(errno));
+    startup_send(fd, reason);
+    return 125;
+}
+
+static void container_exec_payload(const ContainerRuntimeConfig *cfg, int error_fd) {
     char *env_ptrs[MAX_ENV_VARS];
-
-    if (container_redirect_logs(cfg->log_path) != 0) {
-        perror("redirect logs");
-        _exit(112);
-    }
-
-    if (chroot(cfg->rootfs) != 0 || chdir("/") != 0) {
-        perror("chroot");
-        _exit(113);
-    }
+    const char *stage = "chroot";
+    if (chroot(cfg->rootfs) != 0 || chdir("/") != 0) goto failed;
 
     for (int i = 0; i < cfg->env_count; i++) {
-        env_ptrs[i] = (char *) cfg->env_values[i];
+        env_ptrs[i] = (char *)cfg->env_values[i];
     }
-    if (env_apply(env_ptrs, cfg->env_count) != 0) {
-        perror("env_apply");
-        _exit(114);
-    }
+    stage = "apply environment";
+    if (env_apply(env_ptrs, cfg->env_count) != 0) goto failed;
+    stage = "apply seccomp profile";
+    if (seccomp_apply(cfg->security_profile) != 0) goto failed;
+    stage = "exec /bin/sh";
+    execl("/bin/sh", "sh", "-lc", cfg->command, (char *)NULL);
 
-    if (seccomp_apply(cfg->security_profile) != 0) {
-        perror("seccomp");
-        _exit(115);
-    }
-
-    execl("/bin/sh", "sh", "-lc", cfg->command, (char *) NULL);
-    perror("exec");
+failed:
+    dprintf(error_fd, "%s: %s", stage, strerror(errno));
     _exit(127);
 }
 
 static int container_runtime_main(void *arg) {
-    ContainerRuntimeConfig *cfg = (ContainerRuntimeConfig *) arg;
-    char ready = 0;
-    pid_t payload_pid;
-    int status;
+    ContainerRuntimeConfig *cfg = arg;
+    int fd = cfg->sync[1], exec_pipe[2], status;
+    char ready, message[MAX_LINE] = {0};
 
-    if (!cfg) return 125;
+    close(cfg->sync[0]);
+    if (TEMP_FAILURE_RETRY(read(fd, &ready, 1)) != 1) return 125;
+    /* Release the caller's output pipes even while init waits for a long-lived app. */
+    if (container_redirect_logs(cfg->log_path) != 0) return startup_error(fd, "redirect logs");
+    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0)
+        return startup_error(fd, "mount private");
+    if (sethostname(cfg->container_name, strlen(cfg->container_name)) != 0)
+        return startup_error(fd, "sethostname");
+    if (setup_rootfs(cfg->rootfs, cfg->overlay_lower, cfg->overlay_upper, cfg->overlay_work) != 0)
+        return startup_error(fd, "setup_rootfs");
+    if (volume_mount(cfg->volumes, cfg->volume_count, cfg->rootfs) != 0)
+        return startup_error(fd, "volume_mount");
 
-    if (read(cfg->sync_fd, &ready, 1) != 1) {
-        close(cfg->sync_fd);
-        return 126;
+    /* Only exec closes the writer on success. Pre-exec errors carry their stage and errno. */
+    if (pipe2(exec_pipe, O_CLOEXEC) != 0) return startup_error(fd, "exec pipe");
+    pid_t payload = fork();
+    if (payload < 0) return startup_error(fd, "fork");
+    if (payload == 0) {
+        close(fd);
+        close(exec_pipe[0]);
+        container_exec_payload(cfg, exec_pipe[1]);
     }
-    close(cfg->sync_fd);
-
-    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0) {
-        perror("mount private");
-        return 127;
-    }
-
-    if (sethostname(cfg->container_name, strlen(cfg->container_name)) != 0) {
-        perror("sethostname");
-        return 128;
-    }
-
-    if (setup_rootfs(cfg->rootfs, cfg->overlay_lower, cfg->overlay_upper, cfg->overlay_work) != 0) {
-        perror("setup_rootfs");
-        return 129;
-    }
-
-    if (volume_mount(cfg->volumes, cfg->volume_count, cfg->rootfs) != 0) {
-        perror("volume_mount");
-        return 130;
-    }
-
-    payload_pid = fork();
-    if (payload_pid < 0) {
-        perror("fork");
-        return 131;
+    close(exec_pipe[1]);
+    ssize_t n = TEMP_FAILURE_RETRY(read(exec_pipe[0], message, sizeof(message) - 1));
+    if (n < 0) return startup_error(fd, "read exec result");
+    close(exec_pipe[0]);
+    if (n > 0) {
+        startup_send(fd, message);
+        return 125;
     }
 
-    if (payload_pid == 0) {
-        container_exec_payload(cfg);
+    /* exec starts the shell. Catch immediate command errors (e.g. command not found)
+       and one-shot successes before publishing a running process. */
+    pid_t done;
+    for (int i = 0; ; i++) {
+        done = TEMP_FAILURE_RETRY(waitpid(payload, &status, WNOHANG));
+        if (done < 0) return startup_error(fd, "wait for command");
+        if (done || i == 10) break;
+        usleep(10000);
+    }
+    if (!done) {
+        /* The launcher must finish saving running before init can save exited. */
+        if (startup_send(fd, "running") != 0 ||
+            TEMP_FAILURE_RETRY(read(fd, &ready, 1)) != 1) return 125;
+        close(fd);
+        if (TEMP_FAILURE_RETRY(waitpid(payload, &status, 0)) < 0) return 125;
     }
 
-    while (waitpid(payload_pid, &status, 0) < 0) {
-        if (errno == EINTR) continue;
-        status = 255;
-        break;
-    }
-
-    if (WIFEXITED(status)) {
-        char message[MAX_LINE];
-        snprintf(message, sizeof(message), "Process exited with code %d", WEXITSTATUS(status));
-        logs_append_line(cfg->container_id, message);
-    } else if (WIFSIGNALED(status)) {
-        char message[MAX_LINE];
+    if (WIFSIGNALED(status)) {
         snprintf(message, sizeof(message), "Process terminated by signal %d", WTERMSIG(status));
-        logs_append_line(cfg->container_id, message);
+    } else {
+        int code = WEXITSTATUS(status);
+        snprintf(message, sizeof(message), "Process exited with code %d%s", code,
+                 code == 127 ? " (command not found)" : code == 126 ? " (cannot execute command)" : "");
+    }
+    if (done && status != 0) {
+        startup_send(fd, message);
+        return 125;
+    }
+    logs_append_line(cfg->container_id, message);
+    if (done) {
+        startup_send(fd, "exited");
+        return 0;
     }
 
-    container_update_state(cfg->container_id, "exited", 0, NULL, NULL);
+    container_update_state(cfg->container_id, "exited", 0, NULL, NULL, NULL);
     network_cleanup(cfg->container_id);
     dns_update_hosts(NULL);
-
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+}
+
+static const char *container_start_runtime(ContainerRuntimeConfig *cfg, const char *cpuset,
+                                           char *ip, char *ipv6, char *reason) {
+    const char *id = cfg->container_id;
+    char reply[MAX_LINE] = {0};
+    const char *stage = "allocate runtime stack";
+    char *stack = malloc(CONTAINER_STACK_SIZE);
+    if (!stack) goto error;
+    stage = "create startup socket";
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, cfg->sync) != 0) goto error;
+
+    int flags = CLONE_NEWUTS | CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWIPC | CLONE_NEWNET | SIGCHLD;
+    pid_t pid = clone(container_runtime_main, stack + CONTAINER_STACK_SIZE, flags, cfg);
+    if (pid < 0) {
+        snprintf(reason, MAX_LINE, "clone: %s", strerror(errno));
+        close(cfg->sync[1]);
+        close(cfg->sync[0]);
+        free(stack);
+        return "failed";
+    }
+    free(stack);
+    close(cfg->sync[1]);
+    int fd = cfg->sync[0];
+    if (setup_cgroups(id, pid, cpuset) != 0) {
+        snprintf(reason, MAX_LINE, "setup_cgroups: %s", strerror(errno));
+        goto failed;
+    }
+    if (file_exists(NETWORK_STATE)) {
+        const char *error = network_setup_container(id, pid);
+        if (error || container_sync_network_state(id, ip, 32, ipv6, 64) != 0) {
+            snprintf(reason, MAX_LINE, "%s", error ? error : "Failed to read container addresses");
+            goto failed;
+        }
+    }
+
+    if (startup_send(fd, "1") != 0 ||
+        TEMP_FAILURE_RETRY(read(fd, reply, sizeof(reply) - 1)) <= 0) {
+        strcpy(reason, "Container init stopped before reporting startup");
+        goto failed;
+    }
+    if (strcmp(reply, "exited") == 0) {
+        close(fd);
+        TEMP_FAILURE_RETRY(waitpid(pid, NULL, 0));
+        remove_empty_cgroups(id);
+        return "exited";
+    }
+    if (strcmp(reply, "running") != 0) {
+        strcpy(reason, reply);
+        goto failed;
+    }
+    if (container_update_state(id, "running", pid, ip, ipv6, NULL) != 0 ||
+        startup_send(fd, "1") != 0) {
+        strcpy(reason, "Failed to confirm running state");
+        goto failed;
+    }
+    close(fd);
+    return "running";
+
+failed:
+    close(fd);
+    kill(pid, SIGKILL);
+    TEMP_FAILURE_RETRY(waitpid(pid, NULL, 0));
+    remove_empty_cgroups(id);
+    return "failed";
+
+error:
+    snprintf(reason, MAX_LINE, "%s: %s", stage, strerror(errno));
+    free(stack);
+    return "failed";
 }
 
 int container_get_state_path(const char *container_id, char *path_out, size_t path_len) {
@@ -509,8 +594,9 @@ int env_apply(char **envs, int count) {
         sep = strchr(envs[i], '=');
         if (!sep) continue;
         *sep = '\0';
-        setenv(envs[i], sep + 1, 1);
+        int result = setenv(envs[i], sep + 1, 1);
         *sep = '=';
+        if (result != 0) return -1;
     }
     return 0;
 }
@@ -698,6 +784,7 @@ int container_remove(const char *id, int json_output) {
         fprintf(stderr, "Failed to remove container data.\n");
         return 1;
     }
+    remove_empty_cgroups(id);
     if (ip && *ip) dns_update_hosts(NULL);
     if (json_output) printf("{\"success\":true,\"container_id\":\"%s\"}\n", id);
     else printf("Removed container %s\n", id);
@@ -746,7 +833,8 @@ int container_create(int argc, char *argv[], char *created_id) {
     char *health_json = NULL;
     char *state_json = NULL;
     int max_restarts = max_restart_value ? atoi(max_restart_value) : 5;
-    int runtime_live = 0;
+    const char *status = "failed";
+    char reason[MAX_LINE] = "";
 
     if (argc < 2) {
         fprintf(stderr, "Usage: mycontainer run [options] <command>\n");
@@ -816,28 +904,14 @@ int container_create(int argc, char *argv[], char *created_id) {
         return 1;
     }
 
-    if (mkdir_p(overlay_lower) != 0 || mkdir_p(overlay_upper) != 0 ||
-        mkdir_p(overlay_work) != 0 || mkdir_p(rootfs) != 0) {
-        container_free_envs(envs, env_count);
-        return 1;
-    }
-
-    if (image) {
-        if (container_extract_image(image, overlay_lower) != 0) {
-            container_free_envs(envs, env_count);
-            return 1;
-        }
-    }
-
-    if (seccomp_load_profile(security_profile, &(SecurityProfile){0}) != 0 &&
-        strcmp(security_profile, "none") != 0) {
+    if (mkdir_p(container_dir) != 0) {
         container_free_envs(envs, env_count);
         return 1;
     }
 
     if (logs_init(container_id) == 0) {
         char message[MAX_LINE];
-        snprintf(message, sizeof(message), "Started %s", command);
+        snprintf(message, sizeof(message), "Starting %s", command);
         logs_append_line(container_id, message);
         if (image && strlen(image) > 0) {
             snprintf(message, sizeof(message), "Using image %s", image);
@@ -942,80 +1016,46 @@ int container_create(int argc, char *argv[], char *created_id) {
         return 1;
     }
 
-    dns_update_hosts(NULL);
-
-    if (container_runtime_supported()) {
-        ContainerRuntimeConfig runtime_cfg;
-        char *stack_mem = NULL;
-        int sync_pipe[2] = { -1, -1 };
-        pid_t init_pid;
-
-        if (pipe(sync_pipe) == 0 &&
-            container_prepare_runtime_config(&runtime_cfg,
-                                             container_id, container_name,
-                                             rootfs, overlay_lower, overlay_upper, overlay_work,
-                                             state_path, security_profile, command,
-                                             envs, env_count, volumes, volume_count,
-                                             sync_pipe[0]) == 0) {
-            stack_mem = malloc(CONTAINER_STACK_SIZE);
-            if (stack_mem) {
-                int clone_flags = CLONE_NEWUTS | CLONE_NEWNS | CLONE_NEWPID |
-                                  CLONE_NEWIPC | CLONE_NEWNET | SIGCHLD;
-                init_pid = clone(container_runtime_main,
-                                 stack_mem + CONTAINER_STACK_SIZE,
-                                 clone_flags,
-                                 &runtime_cfg);
-                if (init_pid > 0) {
-                    close(sync_pipe[0]);
-                    if (setup_cgroups(container_id, init_pid, cpuset) == 0) {
-                        if (file_exists(NETWORK_STATE) && network_setup_container(container_id, init_pid) == 0) {
-                            container_sync_network_state(container_id, ip, sizeof(ip), ipv6, sizeof(ipv6));
-                            if (strlen(ip) > 0) {
-                                char message[MAX_LINE];
-                                snprintf(message, sizeof(message), "Assigned network %s (%s)", ip, ipv6);
-                                logs_append_line(container_id, message);
-                            }
-                        }
-                        container_update_state(container_id, "running", (int) init_pid,
-                                               strlen(ip) > 0 ? ip : NULL,
-                                               strlen(ipv6) > 0 ? ipv6 : NULL);
-                        if (write(sync_pipe[1], "1", 1) == 1) {
-                            runtime_live = 1;
-                        }
-                    }
-
-                    close(sync_pipe[1]);
-                    if (!runtime_live) {
-                        kill(init_pid, SIGKILL);
-                        waitpid(init_pid, NULL, 0);
-                    }
-                } else {
-                    close(sync_pipe[0]);
-                    close(sync_pipe[1]);
-                }
-            } else {
-                close(sync_pipe[0]);
-                close(sync_pipe[1]);
-            }
+    if (mkdir_p(overlay_lower) != 0 || mkdir_p(overlay_upper) != 0 ||
+        mkdir_p(overlay_work) != 0 || mkdir_p(rootfs) != 0) {
+        snprintf(reason, sizeof(reason), "Prepare filesystem: %s", strerror(errno));
+    } else if (image && container_extract_image(image, overlay_lower, reason) != 0) {
+        /* The image lookup or extraction supplied the reason. */
+    } else if (seccomp_load_profile(security_profile, &(SecurityProfile){0}) != 0) {
+        snprintf(reason, sizeof(reason), "Cannot load security profile %s", security_profile);
+    } else if (container_runtime_supported()) {
+        ContainerRuntimeConfig cfg;
+        if (container_prepare_runtime_config(&cfg, container_id, container_name,
+                rootfs, overlay_lower, overlay_upper, overlay_work, state_path,
+                security_profile, command, envs, env_count, volumes, volume_count) != 0) {
+            strcpy(reason, "Failed to prepare runtime configuration");
         } else {
-            if (sync_pipe[0] >= 0) close(sync_pipe[0]);
-            if (sync_pipe[1] >= 0) close(sync_pipe[1]);
+            status = container_start_runtime(&cfg, cpuset, ip, ipv6, reason);
         }
-
-        free(stack_mem);
-    }
-
-    if (!runtime_live) {
+    } else {
+        status = "simulated";
         if (container_register_network_stub(container_id, container_name, ip, ipv6) != 0) {
-            ip[0] = '\0';
-            ipv6[0] = '\0';
+            ip[0] = ipv6[0] = '\0';
         }
-        container_update_state(container_id, "simulated", 0,
-                               strlen(ip) > 0 ? ip : NULL,
-                               strlen(ipv6) > 0 ? ipv6 : NULL);
-        logs_append_line(container_id,
-                         "Runtime bootstrap unavailable; recorded metadata only.");
+        logs_append_line(container_id, "Runtime unavailable; recorded metadata only.");
     }
+
+    int runtime_live = strcmp(status, "running") == 0;
+    int failed = strcmp(status, "failed") == 0;
+    if (failed) {
+        fprintf(stderr, "Container %s failed: %s\n", container_id, reason);
+        logs_append_line(container_id, reason);
+    }
+    if (failed || strcmp(status, "exited") == 0) {
+        if (file_exists(NETWORK_STATE)) network_forget(container_id);
+        ip[0] = ipv6[0] = '\0';
+    }
+    if (!runtime_live && container_update_state(container_id, status, 0, ip, ipv6,
+                                                 failed ? reason : NULL) != 0) {
+        fprintf(stderr, "Could not save %s state for %s\n", status, container_id);
+        failed = 1;
+    }
+    dns_update_hosts(NULL);
 
     if (created_id) {
         memcpy(created_id, container_id, ID_LEN + 1);
@@ -1023,7 +1063,8 @@ int container_create(int argc, char *argv[], char *created_id) {
         JsonObject result = {0};
         json_set(&result, "id", container_id);
         json_set(&result, "name", container_name);
-        json_set(&result, "status", runtime_live ? "running" : "simulated");
+        json_set(&result, "status", status);
+        if (*reason) json_set(&result, "failure_reason", reason);
         json_set(&result, "image", image ? image : "");
         json_set(&result, "command", command);
         json_set(&result, "ip", ip);
@@ -1035,14 +1076,14 @@ int container_create(int argc, char *argv[], char *created_id) {
             free(output);
         }
     } else {
-        printf("Container %s is %s.\n", container_id, runtime_live ? "running" : "simulated");
+        printf("Container %s is %s.\n", container_id, status);
         printf("  Name:    %s\n", container_name);
         printf("  Mode:    %s\n", privileged ? "privileged" : "rootless");
         printf("  Command: %s\n", command);
         if (image) printf("  Image:   %s\n", image);
         if (strlen(ip) > 0) printf("  Network: %s (%s)\n", ip, ipv6);
         printf("  Rootfs:  %s\n", rootfs);
-        if (!runtime_live) {
+        if (strcmp(status, "simulated") == 0) {
             printf("[INFO] Runtime metadata recorded; live namespace exec path requires Linux root privileges.\n");
         }
     }
@@ -1053,5 +1094,5 @@ int container_create(int argc, char *argv[], char *created_id) {
     free(health_json);
     free(state_json);
     container_free_envs(envs, env_count);
-    return 0;
+    return failed ? 1 : 0;
 }

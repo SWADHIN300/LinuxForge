@@ -18,6 +18,37 @@ def query(root, *args):
     return json.loads(result.stdout)
 
 
+def check_failed_start(root, expected, *args):
+    result = subprocess.run(
+        [ENGINE, "run", "--json", *args], cwd=root, capture_output=True, text=True, timeout=10
+    )
+    assert result.returncode == 1, result
+    launch = json.loads(result.stdout)
+    cid = launch["id"]
+    state = json.loads((root / "containers" / cid / "state.json").read_text())
+    assert state["pid"] == 0
+    reason = state["failure_reason"]
+    assert expected in reason and reason in result.stderr, result
+    assert reason in (root / "logs" / f"{cid}.log").read_text()
+    saved = next(row for row in query(root, "commit", "ls") if row["id"] == cid)
+    for record in (launch, state, saved):
+        assert record["status"] == "failed" and record["runtime_live"] is False
+        assert record["failure_reason"] == reason
+    assert all(row["id"] != cid for row in query(root, "commit", "ls", "--live"))
+    assert query(root, "rm", cid)["success"]
+
+
+def check_startup(root):
+    root = root / "startup"
+    root.mkdir()
+    check_failed_start(root, "Image missing:test not found", "--image=missing:test")
+    check_failed_start(root, "security profile missing", "--security=missing")
+    if os.geteuid() != 0:
+        launch = query(root, "run", "--name=practice")
+        assert launch["status"] == "simulated" and launch["runtime_live"] is False
+        assert "failure_reason" not in launch
+
+
 def check_live(root):
     root = root / "inventory"
     fixtures = [
@@ -161,6 +192,6 @@ def check_network(root):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        for check in (check_live, check_logs, check_stats, check_health, check_network, check_remove):
+        for check in (check_startup, check_live, check_logs, check_stats, check_health, check_network, check_remove):
             check(root)
             print(f"{check.__name__} passed")

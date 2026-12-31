@@ -72,9 +72,9 @@ int network_assign_ip(const char *container_id, char *ip_out, char *ipv6_out);
  * Set up networking for a container.
  * Creates veth pair, attaches to bridge, configures
  * IP inside the container's network namespace.
- * Returns 0 on success.
+ * Returns NULL on success or a static failure reason.
  */
-int network_setup_container(const char *container_id, pid_t container_pid);
+const char *network_setup_container(const char *container_id, pid_t container_pid);
 
 /*
  * Connect two containers (allow traffic between them).
