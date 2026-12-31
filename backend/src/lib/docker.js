@@ -183,13 +183,19 @@ async function launch({ image, name, command = '', restart = 'no', ports, volume
     return describe(await container.inspect());
 }
 
+// Docker returns 304 when the container is already in the requested state.
+// Continue to inspect it so the API still returns the current state as JSON.
+function ignoreAlreadyInState(error) {
+    if (error.statusCode !== 304) throw error;
+}
+
 async function action(id, op, restart) {
     const { container, row } = await owned(id);
     if (['stop', 'restart', 'remove', 'unshare'].includes(op)) await sharing.stop(id);
     switch (op) {
         case 'unshare': break;
-        case 'start': await container.start(); break;
-        case 'stop': await container.stop({ t: 5 }); break;
+        case 'start': await container.start().catch(ignoreAlreadyInState); break;
+        case 'stop': await container.stop({ t: 5 }).catch(ignoreAlreadyInState); break;
         case 'restart': await container.restart({ t: 5 }); break;
         case 'policy': await container.update({ RestartPolicy: policy(restart) }); break;
         case 'remove':

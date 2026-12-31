@@ -161,9 +161,11 @@ test('real Docker lifecycle, live monitoring, policy and PTY', {
     assert.equal((await api(path + '/policy', { restart: 'on-failure' })).restart, 'on-failure');
     assert.ok((await api(path + '/restart', {})).runtime_live);
     assert.equal((await api(path + '/stop', {})).runtime_live, false);
+    assert.equal((await api(path + '/stop', {})).status, 'exited');
     assert.ok(!(await api('containers')).some(c => c.id === id));
     assert.ok((await api('containers?all=1')).some(c => c.id === id));
     assert.ok((await api(path + '/start', {})).runtime_live);
+    assert.equal((await api(path + '/start', {})).status, 'running');
     await api(path + '/stop', {});
     await api(path, null);
     removed = true;
