@@ -285,10 +285,12 @@ export default function DashboardPage() {
       {runOpen && <RunContainer runtime={runtime} registry={registry} onLaunch={launched} onClose={() => setRunOpen(false)} />}
       {repositoryDialog && <RepositoryDialog app={repositoryDialog.app} onClose={() => setRepositoryDialog(null)}
         onComplete={result => {
-          setRepositoryDialog(null);
-          if (result) return launched(result, result.image, true);
+          if (result) {
+            setRepositoryDialog(null);
+            return launched(result, result.image, true);
+          }
           setError('');
-          setNotice(`Public sharing is on for ${repositoryDialog.app.name}. Anyone with the link can access the app.`);
+          setNotice('');
           inventory.refresh();
           runtime.refresh();
         }} />}

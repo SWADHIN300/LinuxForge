@@ -6,6 +6,56 @@ const label = 'io.linuxforge.tunnel';
 const prefix = 'linuxforge-share-';
 const active = new Map();
 
+// Query Cloudflare before the first system lookup. Windows can cache an
+// early "name not found" long after the new tunnel has registered.
+async function waitForDns(url, signal) {
+    const hostname = new URL(url).hostname;
+    const deadline = Date.now() + 40000;
+    try {
+        while (Date.now() < deadline) {
+            const dns = await fetch('https://cloudflare-dns.com/dns-query?type=A&name=' + hostname, {
+                headers: { Accept: 'application/dns-json' }, redirect: 'error',
+                signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+            });
+            const data = await dns.json();
+            const missing = data.Status === 3 || (data.Status === 0 && !data.Answer?.length);
+            if (!dns.ok || !missing) return;
+            await delay(3000, undefined, { signal });
+        }
+    } catch {
+        // If DNS-over-HTTPS is unavailable, use the system resolver.
+        signal.throwIfAborted();
+    }
+}
+
+async function waitForPreview(url, signal, progress) {
+    const deadline = Date.now() + 90000;
+    progress('Waiting for Cloudflare to publish the hostname…');
+    await waitForDns(url, signal);
+    progress('Checking the public HTTPS link…');
+    let problem;
+    do {
+        signal.throwIfAborted();
+        try {
+            // Never follow redirects supplied by the deployed application.
+            const response = await fetch(url, {
+                redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+            });
+            await response.body?.cancel();
+            if (response.status < 400 || [401, 403].includes(response.status)) return;
+            problem = 'The public link returned HTTP ' + response.status +
+                '. Check the app port and confirm the local link works.';
+        } catch (error) {
+            signal.throwIfAborted();
+            problem = error.cause?.code === 'ENOTFOUND'
+                ? 'This computer could not resolve the new trycloudflare.com hostname. Check DNS and retry.'
+                : 'The public HTTPS check failed. Check your connection and confirm the local link works.';
+        }
+        await delay(2000, undefined, { signal });
+    } while (Date.now() < deadline);
+    throw new Error(problem);
+}
+
 function publicUrl(id) {
     return active.get(id)?.url;
 }
@@ -62,8 +112,9 @@ async function shareApp(client, runtime, id, requestSignal, progress) {
         for (let i = 0; i < 60; i++) {
             await delay(500, undefined, { signal });
             const logs = await share.helper.logs({ stdout: true, stderr: true, tail: 100 });
-            const url = logs.toString().match(/https:\/\/[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com\b/i)?.[0];
+            const url = logs.toString().match(/https:\/\/[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com(?=[\s/]|$)/i)?.[0];
             if (url) {
+                await waitForPreview(url, signal, progress);
                 signal.throwIfAborted();
                 share.url = url;
                 return { url };

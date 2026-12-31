@@ -51,13 +51,24 @@ test('detects npm start, Vite and existing Dockerfile without running host scrip
     assert.equal(await recipe(dir, 3000, await fixture(t)), path.join(dir, 'Dockerfile'));
 });
 
-test('public sharing targets the managed app network only and revokes the link on stop', async () => {
+test('sharing waits for DNS and a working HTTPS link and revokes it on stop', async t => {
     const id = 'a'.repeat(12);
+    const calls = [];
+    const responses = [
+        Response.json({ Status: 3 }),
+        Response.json({ Status: 0, Answer: [{ type: 1, data: '192.0.2.1' }] }),
+        new Response(null, { status: 502 }),
+        new Response('ready'),
+    ];
+    const probe = t.mock.method(globalThis, 'fetch', async (url, options) => {
+        calls.push([url, options.redirect, publicUrl(id)]);
+        return responses.shift();
+    });
     let config, removed = false;
     const wait = () => new Promise(() => {});
     const helper = {
         start: async () => {}, wait, remove: async () => { removed = true; },
-        logs: async () => Buffer.from('https://example-test.trycloudflare.com'),
+        logs: async () => Buffer.from('https://bad-link.trycloudflare.com.example.org\nhttps://example-test.trycloudflare.com'),
     };
     const client = { createContainer: async options => { config = options; return helper; } };
     const row = { repository: false, runtime_live: true, ports: [{ protocol: 'tcp', container: 3000, host: 8080 }] };
@@ -65,17 +76,32 @@ test('public sharing targets the managed app network only and revokes the link o
         images: async () => ['cloudflare/cloudflared:latest'],
         owned: async () => ({ container: { id: id.repeat(5), wait }, row }),
     };
-    const share = () => shareApp(client, runtime, id, AbortSignal.timeout(3000), () => {});
+    const share = (signal = AbortSignal.timeout(12000)) => shareApp(client, runtime, id, signal, () => {});
     await assert.rejects(share(), /running repository/);
     row.repository = true;
     const { url } = await share();
     assert.equal(url, 'https://example-test.trycloudflare.com');
+    const dns = 'https://cloudflare-dns.com/dns-query?type=A&name=example-test.trycloudflare.com';
+    assert.deepEqual(calls, [
+        [dns, 'error', undefined], [dns, 'error', undefined],
+        [url, 'manual', undefined], [url, 'manual', undefined],
+    ]);
     assert.equal(publicUrl(id), url);
     assert.equal(config.HostConfig.NetworkMode, 'container:' + id.repeat(5));
     assert.equal(config.Cmd.at(-1), 'http://127.0.0.1:3000');
     assert.equal(config.HostConfig.AutoRemove, true);
     await assert.rejects(share(), /already/);
     await stop(id);
+    assert.equal(publicUrl(id), undefined);
+    assert.equal(removed, true);
+
+    removed = false;
+    const controller = new AbortController();
+    probe.mock.mockImplementation(async () => {
+        controller.abort();
+        return Response.json({ Status: 3 });
+    });
+    await assert.rejects(share(controller.signal), { name: 'AbortError' });
     assert.equal(publicUrl(id), undefined);
     assert.equal(removed, true);
 });
@@ -137,6 +163,11 @@ test('build and serve only committed static files from a local repository', {
         }),
     };
     const runtime = { owned: docker.owned, images: async () => ['cloudflare/cloudflared:latest'] };
+    const localFetch = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', async (target, options) => {
+        if (new URL(target).hostname === 'cloudflare-dns.com') throw new Error('DNS-over-HTTPS unavailable');
+        return localFetch(url, options);
+    });
     const result = await shareApp(probe, runtime, row.id, AbortSignal.timeout(10000), () => {});
     assert.equal(result.url, 'https://local-probe.trycloudflare.com');
     await docker.action(row.id, 'unshare');
