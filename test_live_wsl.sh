@@ -29,10 +29,13 @@ echo 'Firewall setup, repeat initialization and cleanup passed.'
 
 criu check
 cat > worker.py <<'PY'
+import os
 import secrets
 import signal
 from pathlib import Path
 
+# WSL can pass open terminal handles that CRIU cannot restore.
+os.closerange(3, os.sysconf("SC_OPEN_MAX"))
 token = secrets.token_hex(32)
 def report(*_):
     Path("response").write_text(token)
