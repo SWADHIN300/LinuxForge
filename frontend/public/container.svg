@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 290" stroke="#20211e" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      #load { animation: lower 740ms cubic-bezier(.32, 0, .16, 1); }
+      #ground { animation: ground 740ms cubic-bezier(.32, 0, .16, 1); }
+      @keyframes lower {
+        from { transform: translateY(-12px); }
+        76% { transform: translateY(1px); }
+        to { transform: translateY(0); }
+      }
+      @keyframes ground { from { opacity: .55; } }
+    }
+    @media (prefers-color-scheme: light) {
+      [stroke="#f7f6f0"] { stroke: #efeee7; }
+      [fill="#f7f6f0"] { fill: #efeee7; }
+    }
+    @media (prefers-color-scheme: dark) {
+      [stroke="#20211e"] { stroke: #f7f6f0; }
+      [fill="#20211e"] { fill: #f7f6f0; }
+      [stroke="#f7f6f0"] { stroke: #20211e; }
+      [fill="#f7f6f0"] { fill: #20211e; }
+    }
+  </style>
+  <defs>
+    <pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse">
+      <path d="m-1 1 2-2M0 3 3 0m-1 4 2-2" stroke-width=".75"/>
+    </pattern>
+    <pattern id="shadow" width="5" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 2h5" stroke-width="1.4"/>
+    </pattern>
+    <pattern id="stripes" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
+      <rect width="4" height="8" stroke="none" fill="#20211e"/>
+    </pattern>
+    <g id="rib" stroke-width=".9">
+      <path d="M0 0h7l1 2v58l-1 2H0l-1-2V2Z" fill="url(#hatch)"/>
+      <path d="M1 0h2L2 2v58l1 2H0l-1-2V2Z" fill="#20211e"/>
+      <path d="M6 2v58" stroke="#f7f6f0"/>
+    </g>
+    <g id="bay">
+      <use href="#rib"/>
+      <use href="#rib" x="14"/>
+      <use href="#rib" x="28"/>
+      <use href="#rib" x="42"/>
+    </g>
+    <g id="corner">
+      <rect width="8" height="7" rx="1" fill="#20211e"/>
+      <path d="M2.5 3.5h3" stroke="#f7f6f0" stroke-width="1.8"/>
+    </g>
+    <g id="rod">
+      <rect width="3.6" height="68" fill="#f7f6f0"/>
+      <path d="M3 0v68" stroke-width="1.4"/>
+      <path d="M-1 5h6v4h-6zM-1 58h6v4h-6zM-1 32h6v4h-6z" fill="#20211e"/>
+      <path d="M1 35h10l1 2H1Z" fill="#f7f6f0"/>
+    </g>
+    <g id="door">
+      <rect width="44" height="66" fill="url(#hatch)" stroke-width="1.3"/>
+      <path d="M2 3h40v11H2zM2 19h40v11H2zM2 35h40v11H2zM2 51h40v11H2z" fill="#f7f6f0"/>
+      <use href="#rod" x="8" y="-1"/>
+      <use href="#rod" x="28" y="-1"/>
+    </g>
+    <g id="lift">
+      <path d="M0 0v-5q4-9 8 0v5" fill="#f7f6f0" stroke-width="1.6"/>
+      <circle cx="4" cy="-4" r="1.8" fill="#20211e"/>
+    </g>
+  </defs>
+
+  <!-- Ground projection -->
+  <g id="ground">
+  <path d="M19 212 246 269l136-39-221-49Z" fill="url(#shadow)" stroke="none"/>
+  <path d="M7 210h25m-9 8h64m94 40h36m12 14h35m-5-5h45m32-28h30m-19-12h47" stroke-width=".8"/>
+  </g>
+
+  <!-- Twin falls, sheave and hook -->
+  <g id="load">
+  <path d="M189 -2v29m4-29v29m14-29v29m4-29v29" stroke-width="1.6"/>
+  <path d="M185 21Q200 13 215 21v15l-8 9h-14l-8-9Z" fill="#20211e"/>
+  <path d="M187 26h26v9l-6 7h-14l-6-7Z" fill="#f7f6f0"/>
+  <path d="M187 26h26v9l-6 7h-14l-6-7Z" fill="url(#stripes)"/>
+  <path d="M189 22h22" stroke="#f7f6f0" stroke-width=".9"/>
+  <circle cx="200" cy="34" r="4.4" fill="#20211e" stroke="#f7f6f0"/>
+  <circle cx="200" cy="34" r="1.5" fill="#f7f6f0"/>
+  <path d="M200 45v4c0 3-6 2-6 8 0 8 13 8 13-2" stroke-width="3.7"/>
+  <path d="m200 51 7 6"/>
+  <path d="m138 77 61-18 160 73" stroke-width="1.8"/>
+  <path d="m141 77 58-16 160 74" stroke-width=".65"/>
+  <use href="#lift" x="134" y="81"/>
+  <use href="#lift" x="354" y="138"/>
+
+  <!-- Steel roof -->
+  <path d="M36 120 136 80l228 57-100 40Z" fill="#f7f6f0" stroke-width="2.1"/>
+  <path d="m47 120 90-36 216 54-90 36Z" stroke-width=".9"/>
+  <g transform="matrix(1 .25 -1 .4 139 87)" stroke-width=".8">
+    <path d="M0 0h202v77H0Z" fill="url(#hatch)"/>
+    <path d="M5 3v71M19 3v71M33 3v71M47 3v71M61 3v71M75 3v71M89 3v71M103 3v71M117 3v71M131 3v71M145 3v71M159 3v71M173 3v71M187 3v71M201 3v71" stroke="#f7f6f0" stroke-width="6"/>
+    <path d="M5 3v71M19 3v71M33 3v71M47 3v71M61 3v71M75 3v71M89 3v71M103 3v71M117 3v71M131 3v71M145 3v71M159 3v71M173 3v71M187 3v71M201 3v71" stroke-width="1.8"/>
+  </g>
+
+  <!-- Corrugated wall and locking bars -->
+  <g transform="matrix(1 .25 0 1 36 120)">
+    <rect width="228" height="79" fill="#f7f6f0" stroke-width="2.2"/>
+    <path d="M0 5h228M0 74h228M5 5v69m218-69v69" stroke-width="2.1"/>
+    <use href="#bay" x="6" y="8"/>
+    <use href="#bay" x="62" y="8"/>
+    <use href="#bay" x="118" y="8"/>
+    <use href="#bay" x="174" y="8"/>
+    <path d="M0 77h228v3H0Z" fill="#20211e"/>
+    <use href="#corner"/><use href="#corner" x="220"/>
+    <use href="#corner" y="72"/><use href="#corner" x="220" y="72"/>
+    <path d="M38 75h14v4H38zm138 0h14v4h-14Z" fill="#f7f6f0"/>
+    <path d="M11 12h39v20H11z" fill="#f7f6f0"/>
+    <path d="M14 15h13v14H14Z" fill="#20211e"/>
+    <path d="m17 20 3-2 4 2-4 2zM17 22v3l3 2 4-2v-3" stroke="#f7f6f0"/>
+    <path d="M30 16h17m-17 3h17m-17 5h9m-9 3h15" stroke-width="1.5"/>
+    <path d="M192 51h24v13h-24Z" fill="url(#stripes)"/>
+  </g>
+  <g transform="matrix(1 -.4 0 1 264 177)">
+    <rect width="100" height="79" fill="#20211e" stroke-width="2.2"/>
+    <path d="M3 1h94v76H3Z" fill="#f7f6f0"/>
+    <use href="#door" x="5" y="6"/>
+    <use href="#door" x="51" y="6"/>
+    <use href="#corner"/><use href="#corner" x="92"/>
+    <use href="#corner" y="72"/><use href="#corner" x="92" y="72"/>
+    <path d="M2 12h6m-6 26h6M2 65h6m84-53h6m-6 26h6m-6 27h6" stroke-width="4"/>
+  </g>
+
+  <!-- Foreground slings -->
+  <use href="#lift" x="38" y="120"/><use href="#lift" x="258" y="176"/>
+  <path d="M42 116 200 60l62 112" stroke-width="4.3" stroke="#f7f6f0"/>
+  <path d="M42 116 200 60l62 112" stroke-width="2"/>
+  <path d="M42 113 200 58l64 113" stroke-width=".75"/>
+  <path d="m44 115 10-3m201 47 6 11m-65-110 5-1 5 9" stroke-width="3.6"/>
+  </g>
+</svg>

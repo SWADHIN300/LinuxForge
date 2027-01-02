@@ -14,14 +14,14 @@ export default function Modal({ open, onClose, title, children, maxWidth = 'max-
       />
       {/* panel */}
       <div
-        className={`relative w-full ${maxWidth} bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl shadow-2xl animate-slide-up`}
+        className={`relative w-full ${maxWidth} bg-[var(--bg-card)] border border-[var(--border-color)] rounded animate-slide-up`}
       >
         {/* header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-color)]">
           <h3 className="text-lg font-semibold text-[var(--text-primary)]">{title}</h3>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--bg-secondary)] transition-colors text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            className="w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--bg-secondary)] transition-colors text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           >
             ✕
           </button>

@@ -9,11 +9,26 @@ function subscribe(listener) {
   };
 }
 
+const memory = new Map();
+
 export function useStoredPreference(key, fallback) {
-  const value = useSyncExternalStore(subscribe, () => localStorage.getItem(key) ?? fallback, () => fallback);
+  function read() {
+    if (memory.has(key)) return memory.get(key);
+    try {
+      return localStorage.getItem(key) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  const value = useSyncExternalStore(subscribe, read, () => null);
   function update(next) {
-    localStorage.setItem(key, next);
+    try {
+      localStorage.setItem(key, next);
+      memory.delete(key);
+    } catch {
+      memory.set(key, next);
+    }
     window.dispatchEvent(new Event('preferencechange'));
   }
-  return [value, update];
+  return [value ?? fallback, update, value !== null];
 }

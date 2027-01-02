@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "kshv-taste": {
+      "commit": "f3a7cd13ba958201711cf53e0154d2f0f645a792",
+      "computedHash": "662ac8db3d77c17b40c1aedf9c97add926bb2b1f414e508df9d3a53fc585f362",
+      "skillPath": "kshv-taste/SKILL.md",
+      "source": "keshav-exe/taste-skill",
+      "sourceType": "github"
+    },
+    "ui-sdk": {
+      "commit": "d5f974dec459b0385cda68aae8746e6e869ed71d",
+      "computedHash": "68067a014d29174e27b80de46e3525dae8c5c9930a33d70b1a6aa9b6ddd50abd",
+      "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
+      "source": "vercel-labs/ui",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

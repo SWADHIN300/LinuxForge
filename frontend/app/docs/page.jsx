@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import CommandSnippet from './CommandSnippet';
 
 export const metadata = {
   title: 'Documentation · LinuxForge',
@@ -23,8 +24,8 @@ const requestPath = [
 
 function Section({ id, children }) {
   return (
-    <section id={id} className="scroll-mt-24 space-y-4 border-t border-[#353437] py-8">
-      <h2 className="font-['Space_Grotesk'] text-2xl font-bold tracking-tight text-[#e5e1e4]">{sections[id]}</h2>
+    <section id={id} className="scroll-mt-24 space-y-4 border-t-2 border-lf-ink py-8">
+      <h2 className="font-['Space_Grotesk'] text-2xl font-bold tracking-tight text-lf-ink">{sections[id]}</h2>
       {children}
     </section>
   );
@@ -32,18 +33,18 @@ function Section({ id, children }) {
 
 function RequestDiagram() {
   return (
-    <figure className="rounded-xl border border-[#424754] bg-[#1c1b1d] px-5 py-4">
+    <figure className="border-y border-lf-rule py-4">
       <figcaption className="flex flex-wrap items-center gap-x-3 font-mono text-sm">
-        <span className="font-semibold text-[#4cd7f6]">POST</span>
+        <span className="font-semibold text-lf-accent">POST</span>
         <span>/api/containers/run</span>
       </figcaption>
       <ol className="my-5 space-y-4 lg:flex lg:gap-4 lg:space-y-0">
         {requestPath.map(([icon, title, text], index) => (
           <li key={title} className="flex min-w-0 flex-1 gap-3 lg:flex-col">
             <div aria-hidden="true" className="relative flex items-center gap-3 self-start lg:w-full">
-              <span className="material-symbols-outlined flex size-9 items-center justify-center rounded-lg bg-[#adc6ff]/10 text-[#adc6ff]">{icon}</span>
+              <span className="material-symbols-outlined flex size-9 items-center justify-center rounded border border-lf-ink text-lf-accent">{icon}</span>
               {index < requestPath.length - 1 && (
-                <span className="absolute top-11 left-4 h-4 border-l border-[#4cd7f6]/50 lg:static lg:h-0 lg:flex-1 lg:border-t" />
+                <span className="absolute top-11 left-4 h-4 border-l border-lf-accent/50 lg:static lg:h-0 lg:flex-1 lg:border-t" />
               )}
             </div>
             <div>
@@ -53,8 +54,8 @@ function RequestDiagram() {
           </li>
         ))}
       </ol>
-      <div className="flex items-start gap-3 border-t border-[#424754] pt-4 text-sm leading-relaxed">
-        <span aria-hidden="true" className="material-symbols-outlined text-[#4cd7f6]">keyboard_return</span>
+      <div className="flex items-start gap-3 border-t border-lf-rule pt-4 text-sm leading-relaxed">
+        <span aria-hidden="true" className="material-symbols-outlined text-lf-accent">keyboard_return</span>
         <p>The JSON response gives the dashboard an ID, a status and a <code>runtime_live</code> flag. The dashboard then requests a fresh list of live containers.</p>
       </div>
     </figure>
@@ -63,9 +64,9 @@ function RequestDiagram() {
 
 export default function DocumentationPage() {
   return (
-    <main id="top" className="mx-auto max-w-6xl scroll-mt-24 text-base leading-7 text-[#c2c6d6] [overflow-wrap:anywhere] [&_a]:text-[#adc6ff] [&_a]:underline-offset-4 [&_a:hover]:underline [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-4 [&_a:focus-visible]:outline-[#4cd7f6] [&_code]:font-mono [&_code]:text-[0.9em] [&_code]:text-[#d8e2ff] [&_strong]:font-semibold [&_strong]:text-[#e5e1e4]">
+    <main id="top" className="lf-section scroll-mt-24 text-base leading-7 text-lf-muted [overflow-wrap:anywhere] [&_a]:text-lf-accent [&_a]:underline-offset-4 [&_a:hover]:underline [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-4 [&_a:focus-visible]:outline-lf-accent [&_code]:font-mono [&_code]:text-[0.9em] [&_code]:text-lf-accent [&_strong]:font-semibold [&_strong]:text-lf-ink">
       <header className="max-w-3xl pb-7">
-        <h1 className="mb-4 font-['Space_Grotesk'] text-4xl font-bold tracking-tight text-[#e5e1e4] sm:text-5xl">Documentation</h1>
+        <h1 className="lf-title mb-4">Documentation</h1>
         <p className="text-lg leading-8">
           LinuxForge lets you manage Linux containers from a browser. An <strong>image</strong> packages
           files and settings for an application. A <strong>container</strong> is an instance of that image
@@ -74,13 +75,13 @@ export default function DocumentationPage() {
       </header>
 
       <div className="grid gap-7 xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-12">
-        <nav aria-label="On this page" className="self-start xl:sticky xl:top-24 xl:col-start-2 xl:row-start-1 xl:border-l xl:border-[#424754] xl:pl-6">
-          <p className="mb-2 font-mono text-xs uppercase tracking-[0.14em] text-[#c2c6d6]">On this page</p>
+        <nav aria-label="On this page" className="self-start xl:sticky xl:top-24 xl:col-start-2 xl:row-start-1 xl:border-l xl:border-lf-rule xl:pl-6">
+          <p className="mb-2 font-mono text-xs uppercase tracking-[0.14em] text-lf-muted">On this page</p>
           <ol className="grid min-[420px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1">
             {Object.entries(sections).map(([id, title], index) => (
               <li key={id}>
                 <a href={`#${id}`} className="flex items-baseline gap-2 py-2 pr-2 text-sm">
-                  <span aria-hidden="true" className="font-mono text-xs text-[#8c909f]">0{index + 1}</span>
+                  <span aria-hidden="true" className="font-mono text-xs text-lf-muted">0{index + 1}</span>
                   {title}
                 </a>
               </li>
@@ -88,7 +89,7 @@ export default function DocumentationPage() {
           </ol>
         </nav>
 
-        <article className="min-w-0 pb-10 xl:col-start-1 xl:row-start-1 [&_a]:underline [&_a]:decoration-[#adc6ff]/50 [&_a:hover]:decoration-current">
+        <article className="min-w-0 pb-10 xl:col-start-1 xl:row-start-1 [&_a]:underline [&_a]:decoration-lf-accent/50 [&_a:hover]:decoration-current">
           <Section id="architecture">
             <p>
               Next.js 16 serves the dashboard, styled with Tailwind CSS 4. When you launch a container,
@@ -102,7 +103,7 @@ export default function DocumentationPage() {
           </Section>
 
           <Section id="workflow">
-            <ol className="list-decimal space-y-4 pl-6 marker:font-mono marker:text-[#4cd7f6] [&_li]:pl-2">
+            <ol className="list-decimal space-y-4 pl-6 marker:font-mono marker:text-lf-accent [&_li]:pl-2">
               <li>
                 <strong>Choose an image.</strong> In the local Docker launch form, choose a local tag or enter a trusted public
                 image like <code>busybox:1.37</code> and select <strong>Pull from Docker Hub</strong>.
@@ -120,7 +121,7 @@ export default function DocumentationPage() {
                 a JSON file path such as <code>stacks/test.json</code>.
               </li>
               <li>
-                <strong>Check the result.</strong> Find the name on the <Link href="/">Dashboard</Link>.
+                <strong>Check the result.</strong> Find the name under <Link href="/">Containers</Link>.
                 Read startup messages in <Link href="/logs">Logs Viewer</Link>, track CPU, memory and traffic
                 in <Link href="/stats">Performance</Link> or pause either view. Docker statistics accumulate while the view is open.
                 For Docker, open <strong>Terminal</strong> and try <code>id</code> in the container. For the C engine,
@@ -157,8 +158,11 @@ export default function DocumentationPage() {
               before creating a container. From the repository root, compare
               all saved records with the live list.
             </p>
-            <pre className="rounded-lg bg-[#0e0e10] p-4 text-sm leading-6 whitespace-pre-wrap"><code>{`./mycontainer_linux commit ls
-./mycontainer_linux commit ls --live`}</code></pre>
+            <CommandSnippet
+              title="Container status"
+              commands={`./mycontainer_linux commit ls
+./mycontainer_linux commit ls --live`}
+            />
             <p>
               <strong>Practice mode.</strong> Running containers, statistics and logs are simulated in your browser.
               Open a terminal and type <code>help</code> to see which commands you can try.
@@ -179,14 +183,17 @@ export default function DocumentationPage() {
             <p>
               Install GCC, GNU Make, Node.js 22 or newer and npm on Linux or WSL2.
               From the repository root, run <code>make</code> to build the engine.
-              Start each server in a separate terminal from the same root as an ordinary user.
+              Make sure Docker is running. Start each server in a separate terminal from the same root as an ordinary user.
             </p>
-            <pre className="rounded-lg bg-[#0e0e10] p-4 text-sm leading-6 whitespace-pre-wrap"><code>{`# Terminal 1
-docker pull alpine:3.22  # with Docker running
-cd backend && npm ci && npm run setup && npm start
-
-# Terminal 2
-cd frontend && npm ci && npm run dev`}</code></pre>
+            <CommandSnippet
+              title="Terminal 1 · Backend"
+              commands={`docker pull alpine:3.22
+cd backend && npm ci && npm run setup && npm start`}
+            />
+            <CommandSnippet
+              title="Terminal 2 · Frontend"
+              commands="cd frontend && npm ci && npm run dev"
+            />
             <p>
               Open <a href="http://localhost:3000">localhost:3000</a>.
               If the dashboard cannot load data, check <a href="http://localhost:3001/api/healthz">API health</a> first,

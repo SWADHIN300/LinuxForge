@@ -71,7 +71,7 @@ export default function ContainerTerminal({ container, onClose }) {
         cursorBlink: true,
         fontSize: 14,
         fontFamily: '"JetBrains Mono", monospace',
-        theme: { background: '#0e0e10', foreground: '#e5e1e4', cursor: '#adc6ff' },
+        theme: { background: '#20211e', foreground: '#f7f6f0', cursor: '#f7f6f0' },
       });
       const fit = new FitAddon();
       terminal.loadAddon(fit);
@@ -105,22 +105,22 @@ export default function ContainerTerminal({ container, onClose }) {
 
   return (
     <dialog ref={dialog} aria-labelledby="terminal-title" onClose={onClose}
-      className="m-auto w-[calc(100%-1rem)] max-w-5xl overflow-hidden rounded-xl border border-[#424754] bg-[#0e0e10] text-[#e5e1e4] shadow-2xl backdrop:bg-black/75">
-      <div className="flex items-center justify-between gap-3 bg-[#201f22] p-3 sm:px-5">
+      className="m-auto w-[calc(100%-1rem)] max-w-5xl overflow-hidden rounded border border-lf-rule bg-lf-paper text-lf-ink backdrop:bg-black/45">
+      <div className="flex items-center justify-between gap-3 bg-lf-paper p-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="material-symbols-outlined text-[#adc6ff]">terminal</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-lf-accent">terminal</span>
           <h2 id="terminal-title" className="truncate font-mono text-sm">Shell · {container.name || id}</h2>
         </div>
-        <button aria-label="Close terminal" onClick={() => dialog.current.close()} className="rounded-lg p-2 hover:bg-[#353437]">
+        <button aria-label="Close terminal" onClick={() => dialog.current.close()} className="rounded p-2 hover:bg-lf-soft">
           <span aria-hidden="true" className="material-symbols-outlined">close</span>
         </button>
       </div>
-      <div className="relative h-[min(64dvh,36rem)] p-3 sm:p-5">
+      <div className="relative bg-[#20211e] h-[min(64dvh,36rem)] p-3 sm:p-5">
         <div ref={surface} className="h-full" />
-        {error && <p role="alert" className="absolute inset-x-4 bottom-4 break-words rounded-lg bg-[#331c1c] p-4 text-sm text-[#ffb4ab]">{error}</p>}
+        {error && <p role="alert" className="absolute inset-x-4 bottom-4 break-words rounded bg-lf-soft p-4 text-sm text-lf-ink">{error}</p>}
       </div>
-      <footer className="flex justify-between border-t border-[#353437] px-4 py-3 text-xs text-[#c2c6d6]">
-        <span role="status" className={state === 'Connected' ? 'text-[#4cd7f6]' : ''}>{state}</span>
+      <footer className="flex justify-between border-t border-lf-rule px-4 py-3 text-xs text-lf-muted">
+        <span role="status" className={state === 'Connected' ? 'text-lf-accent' : ''}>{state}</span>
         <span className="font-mono">{process.env.NEXT_PUBLIC_PRACTICE === 'true' ? 'Practice' : 'Docker'} · {id}</span>
       </footer>
     </dialog>

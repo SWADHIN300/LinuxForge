@@ -1,14 +1,18 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import StatCard from '@/components/StatCard';
-import StatusDot from '@/components/StatusDot';
+import { Button } from '@ui-sdk/react/button';
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
+import ContainerFilters from '@/components/ContainerFilters';
+import RollingCount from '@/components/RollingCount';
+import Link from 'next/link';
 import HealthBadge from '@/components/HealthBadge';
 import RunContainer, { RestartPolicy } from '@/components/RunContainer';
 import ContainerTerminal from '@/components/ContainerTerminal';
 import RepositoryDialog from '@/components/RepositoryDialog';
 import { containersApi, registryApi } from '@/lib/api';
 import useEngineQuery from '@/lib/useEngineQuery';
+import './inventory.css';
 
 async function registryImages() {
   const data = await registryApi.list();
@@ -28,14 +32,15 @@ function canControl(container) {
 
 function createdOn(value) {
   const time = new Date(value);
-  return Number.isNaN(time.getTime()) ? value : time.toLocaleString();
+  return Number.isNaN(time.getTime()) ? value : time.toLocaleString().replace(/\s+(?=[ap]m\b)/i, '\u00a0');
 }
 
 function Action({ icon, children, danger, onClick }) {
   return (
-    <button onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors disabled:opacity-50 ${danger ? 'text-[#ffb4ab] hover:bg-[#93000a]/25' : 'text-[#adc6ff] hover:bg-[#adc6ff]/10'}`}>
+    <Button onClick={onClick} className="lf-action" data-danger={danger || undefined}
+      data-agent-confirm={danger ? `${children} this container` : undefined}>
       <span aria-hidden="true" className="material-symbols-outlined">{icon}</span>{children}
-    </button>
+    </Button>
   );
 }
 
@@ -48,7 +53,9 @@ export default function DashboardPage() {
   const running = rows.filter(isRunning);
   const stopped = rows.filter((c) => canControl(c) && !isRunning(c));
   const otherStates = stopped.some((c) => !stoppedStates.includes(c.status));
-  const [showStopped, setShowStopped] = useState(false);
+  const [expanded, setExpanded] = useState();
+  const [status, setStatus] = useState('all');
+  const [query, setQuery] = useState('');
   const [runOpen, setRunOpen] = useState(false);
   const [repositoryDialog, setRepositoryDialog] = useState(null);
   const [terminal, setTerminal] = useState(null);
@@ -80,7 +87,8 @@ export default function DashboardPage() {
 
   function launched(result, image, docker) {
     setRunOpen(false);
-    setShowStopped(docker && !isRunning(result));
+    setQuery('');
+    setStatus(docker && !isRunning(result) ? 'stopped' : 'running');
     setError('');
     setNotice(isRunning(result)
       ? `${practice ? 'Simulated launch of' : 'Started'} ${result.name || result.id} from ${image}.`
@@ -103,7 +111,7 @@ export default function DashboardPage() {
         setNotice(`Stopped sharing ${name}.`);
       } else {
         const active = isRunning(result);
-        setShowStopped(!active);
+        if (status !== 'all') setStatus(active ? 'running' : 'stopped');
         setNotice(`${name} is ${active ? 'running' : 'stopped'}.`);
       }
     } catch (err) {
@@ -136,128 +144,209 @@ export default function DashboardPage() {
     : unavailable === 'native'
       ? 'The native engine is unavailable. Only Docker containers are shown. On Windows, check WSL.'
       : '';
-  const problem = inventory.error || error || partial;
-  const pending = inventory.loading ? 'Checking live containers…' : inventory.error ? 'Live status unavailable' : '';
-  const visible = showStopped ? stopped : running;
-  const images = (runtime.data?.images?.length || 0) + (registry.data?.length || 0);
-  const metrics = [
-    { label: 'Running', value: pending ? '—' : running.length, sub: practice ? 'Simulated containers' : 'Verified processes', accent: 'tertiary', icon: 'play_circle', pulse: running.length > 0 },
-    { label: 'Images', value: runtime.loading || registry.loading || runtime.error || registry.error || runtime.data?.available === false ? '—' : images, sub: practice ? 'Practice images' : 'Docker and LinuxForge', icon: 'layers' },
-    { label: 'Healthy', value: pending ? '—' : running.filter((c) => c.health_status === 'healthy').length, sub: 'Passing health checks', icon: 'check_circle', accent: 'tertiary' },
-  ];
+  const problem = error || partial;
+  const all = [...running, ...stopped];
+  const lists = { all, running, stopped };
+  const term = query.trim().toLowerCase();
+  const visible = lists[status].filter(c => !term ||
+    [c.id, c.name, c.image, c.ip, c.runtime].some(value => value?.toLowerCase().includes(term)));
+  const counts = inventory.loading || inventory.error ? null :
+    { all: all.length, running: running.length, stopped: stopped.length };
+  const images = runtime.loading || registry.loading || runtime.error || registry.error || runtime.data?.available === false
+    ? null : (runtime.data?.images?.length || 0) + (registry.data?.length || 0);
+  const healthy = counts && running.filter(c => c.health_status === 'healthy').length;
+  const openId = expanded === undefined && visible.length === 1 ? visible[0].id : expanded;
+
+  function refresh() {
+    inventory.refresh();
+    registry.refresh();
+    runtime.refresh();
+  }
+
+  function emptyState() {
+    if (inventory.error) return (
+      <>
+        <h3>{practice ? 'Practice data unavailable' : 'Engine unavailable'}</h3>
+        <p>{practice ? 'Check that this browser allows local storage.' :
+          'Check that the LinuxForge backend is running on port 3001 and your container runtime is available.'}</p>
+        <Button className="lf-btn" onClick={refresh} disabled={inventory.refreshing}>
+          <span aria-hidden="true" className="material-symbols-outlined">refresh</span>
+          {inventory.refreshing ? 'Checking…' : 'Retry connection'}
+        </Button>
+      </>
+    );
+    if (term || status !== 'all') return (
+      <>
+        <h3>{term ? 'No matching containers' :
+          status === 'running' ? 'No running containers' :
+          otherStates ? 'No inactive containers' : 'No stopped containers'}</h3>
+        <p>{term ? 'Search by name, image, ID, runtime or IP address.' : 'Choose All to see your full inventory.'}</p>
+        <Button className="lf-btn" onClick={() => { setQuery(''); setStatus('all'); }}>Clear filters</Button>
+      </>
+    );
+    return (
+      <>
+        <h3>No containers yet</h3>
+        <p>{practice
+          ? 'Run your first simulated container using an image name like alpine:latest.'
+          : 'Run a container from an image or deploy a repository to get started.'}</p>
+        <Button onClick={openRun} className="lf-btn">
+          <span aria-hidden="true" className="material-symbols-outlined">deployed_code</span>
+          Launch first container
+        </Button>
+      </>
+    );
+  }
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-['Space_Grotesk'] text-4xl font-bold tracking-tight">Dashboard</h1>
-        <div className="flex flex-wrap gap-3">
-          {!practice && <button onClick={() => setRepositoryDialog({})} className="flex items-center gap-2 rounded-xl border border-[#424754] px-4 py-3 font-semibold text-[#adc6ff] hover:bg-[#adc6ff]/10">
-            <span aria-hidden="true" className="material-symbols-outlined">deployed_code</span>Deploy repository
-          </button>}
-          <button onClick={openRun} className="flex items-center gap-2 rounded-xl bg-[#adc6ff] px-5 py-3 font-semibold text-[#002e6a] transition hover:bg-[#d8e2ff] active:scale-95">
-            <span aria-hidden="true" className="material-symbols-outlined">add</span>Run Container
-          </button>
+    <main className="lf-dashboard">
+      <header className="lf-dash-heading">
+        <div>
+          <h1>Containers</h1>
+          <div className="lf-dash-actions">
+            <Button onClick={openRun} className="lf-btn lf-primary">
+              <span aria-hidden="true" className="material-symbols-outlined">add</span>Run container
+            </Button>
+            {!practice && <Button onClick={() => setRepositoryDialog({})} className="lf-btn">
+              <span aria-hidden="true" className="material-symbols-outlined">account_tree</span>Deploy repository
+            </Button>}
+          </div>
         </div>
       </header>
 
-      <div className="grid grid-cols-3 overflow-hidden rounded-xl bg-[#1c1b1d] sm:gap-5 sm:bg-transparent">
-        {metrics.map((metric) => (
-          <div key={metric.label}>
-            <div className="hidden sm:block"><StatCard {...metric} /></div>
-            <div className="p-3 sm:hidden">
-              <div className="text-xs text-[#c2c6d6]">{metric.label}</div>
-              <div className="mt-1 text-2xl font-bold">{metric.value}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-
       {(problem || notice) && (
-        <div role={problem ? 'alert' : 'status'} className={`break-words rounded-xl border px-5 py-4 text-sm ${problem ? 'border-[#ffb4ab]/30 bg-[#93000a]/10 text-[#ffdad6]' : 'border-[#4cd7f6]/20 bg-[#009eb9]/10 text-[#e6f7ff]'}`}>
-          {problem || notice}
-        </div>
+        <div role={problem ? 'alert' : 'status'} className="lf-message">{problem || notice}</div>
       )}
 
-      <section className="rounded-xl bg-[#1c1b1d] px-4 sm:px-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#353437] py-5">
-          <h2 className="font-['Space_Grotesk'] text-xl font-bold">Containers</h2>
-          <div className="flex rounded-lg bg-[#0e0e10] p-1 text-sm">
-            {[false, true].map((tab) => (
-              <button key={String(tab)} aria-pressed={tab === showStopped} onClick={() => setShowStopped(tab)}
-                className={`rounded-md px-3 py-2 transition ${tab === showStopped ? 'bg-[#adc6ff]/15 text-[#adc6ff]' : 'text-[#c2c6d6] hover:text-white'}`}>
-                {tab ? (otherStates ? 'Inactive' : 'Stopped') : 'Running'} <span className="ml-1 font-mono text-xs">{pending ? '—' : (tab ? stopped : running).length}</span>
-              </button>
-            ))}
-          </div>
-        </header>
-        {!visible.length && <p className="py-8 text-sm text-[#c2c6d6]">{pending || (showStopped ? 'No stopped containers.' : 'No running containers. Select Run Container to launch one.')}</p>}
-        <ul className="divide-y divide-[#353437]">
-          {visible.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-4 py-5">
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h3 className="break-all font-mono font-semibold">{c.name || c.id}</h3>
-                  <span className="inline-flex items-center gap-2 text-xs capitalize text-[#c2c6d6]">
-                    <StatusDot status={c.status} />{c.status}
-                  </span>
-                  {c.health_status && !['unknown', 'unconfigured'].includes(c.health_status) && <HealthBadge status={c.health_status} />}
-                </div>
-                <p className="break-all font-mono text-xs leading-5 text-[#b4b9ca]">
-                  {c.runtime === 'docker' ? 'Docker' : c.runtime_mode || 'LinuxForge'} · {c.id} · {c.image || 'rootfs'}{c.ip && ` · ${c.ip}`}
-                </p>
-                {c.ports?.map(({ host, container, protocol }) => (
-                  <p key={host + protocol} className="break-all font-mono text-xs text-[#c2c6d6]">
-                    {c.runtime_live && protocol === 'tcp' ?
-                      <a className="text-[#adc6ff] underline" target="_blank" rel="noopener noreferrer"
-                        href={`http://127.0.0.1:${host}`}>127.0.0.1:{host}</a> : `127.0.0.1:${host}`}
-                    {' → '}{container}/{protocol}
-                  </p>
-                ))}
-                {!practice && c.publicUrl && <p className="break-all text-sm text-[#4cd7f6]">
-                  Public link · <a className="underline" target="_blank" rel="noopener noreferrer" href={c.publicUrl}>{c.publicUrl}</a>
-                </p>}
-                {c.volumes?.map(({ name, target, readOnly }) => (
-                  <p key={target} className="break-all font-mono text-xs text-[#c2c6d6]">
-                    Volume {name} → {target} ({readOnly ? 'read-only' : 'read/write'})
-                  </p>
-                ))}
-                {c.created_at && <p className="text-xs text-[#a2a6b4]">Created {createdOn(c.created_at)}
-                  {c.restart_count > 0 && ` · Restarts ${c.restart_count}`}
-                  {c.status === 'exited' && ` · Exit code ${c.exit_code}`}
-                </p>}
-              </div>
-              <fieldset disabled={!!busy} aria-label={`Manage ${c.name || c.id}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-                {busy === c.id && <span role="status" className="text-xs text-[#adc6ff]">Updating…</span>}
-                {canControl(c) && (
-                  <>
-                    <RestartPolicy compact value={c.restart} onChange={(value) => control(c, 'policy', value)} />
-                    {isRunning(c) ? (
-                      <div className="flex flex-wrap">
-                        {!practice && c.repository && (c.publicUrl
-                          ? <Action icon="link_off" onClick={() => control(c, 'unshare')}>Stop sharing</Action>
-                          : <Action icon="share" onClick={() => setRepositoryDialog({ app: c })}>Share publicly</Action>)}
-                        <Action icon="terminal" onClick={() => setTerminal(c)}>Terminal</Action>
-                        <Action icon="restart_alt" onClick={() => control(c, 'restart')}>Restart</Action>
-                        <Action icon="stop" danger onClick={() => control(c, 'stop')}>Stop</Action>
-                      </div>
-                    ) : ['created', 'exited', 'stopped'].includes(c.status) ? (
-                      <Action icon="play_arrow" onClick={() => control(c, 'start')}>Start</Action>
-                    ) : c.status === 'restarting' && (
-                      <Action icon="stop" danger onClick={() => control(c, 'stop')}>Stop</Action>
-                    )}
-                  </>
-                )}
-                {(!canControl(c) || stoppedStates.includes(c.status)) && (
-                  <Action icon="delete" danger onClick={() => {
-                    setSelected(c);
-                    setDeleteError('');
-                    deleteDialog.current.showModal();
-                  }}>Delete</Action>
-                )}
-              </fieldset>
-            </li>
-          ))}
-        </ul>
+      <section className="lf-inventory">
+        <ContainerFilters status={status} setStatus={setStatus} query={query} setQuery={setQuery}
+          counts={counts} inactive={otherStates} refresh={refresh} refreshing={inventory.refreshing} />
+        {!inventory.loading && !visible.length ? <div className="lf-empty" role="status">{emptyState()}</div> : (
+          <table className="lf-table" aria-label="Container inventory">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Status</th>
+                <th scope="col">Image</th>
+                <th scope="col">Ports</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            {inventory.loading && (
+              <tbody>
+                <tr>
+                  <td colSpan={5}>
+                    <div className="lf-checking" role="status">
+                      <span className="sr-only">Checking containers…</span>
+                      <i /><i /><i /><i /><i />
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            )}
+            {visible.map(c => {
+              const open = openId === c.id;
+              const name = c.name || c.id;
+              return (
+                <Collapsible key={c.id} render={<tbody />} open={open}
+                  onOpenChange={next => setExpanded(next ? c.id : null)}>
+                  <tr className="lf-entry">
+                    <th scope="row">
+                      <CollapsibleTrigger className="lf-disclose">
+                        <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                        {name}
+                      </CollapsibleTrigger>
+                    </th>
+                    <td className="lf-status">
+                      <span data-running={isRunning(c)}>{c.status}</span>
+                    </td>
+                    <td className="lf-data" data-label="Image">{c.image || 'rootfs'}</td>
+                    <td className="lf-data" data-label="Ports">
+                      {c.ports?.length ? c.ports.map(({ host, container, protocol }) => (
+                        <div key={host + protocol}>
+                          {c.runtime_live && protocol === 'tcp' ?
+                            <a target="_blank" rel="noopener noreferrer"
+                              href={`http://127.0.0.1:${host}`}>127.0.0.1:{host}</a> : `127.0.0.1:${host}`}
+                          {' → '}{container}/{protocol}
+                        </div>
+                      )) : '—'}
+                    </td>
+                    <td>
+                      <fieldset disabled={!!busy} aria-label={`Manage ${name}`} className="lf-controls">
+                        {busy === c.id && <span role="status" className="text-xs">Updating…</span>}
+                        {canControl(c) && (isRunning(c) ? (
+                          <>
+                            <Action icon="terminal" onClick={() => setTerminal(c)}>Terminal</Action>
+                            <Action icon="restart_alt" onClick={() => control(c, 'restart')}>Restart</Action>
+                            <Action icon="stop" danger onClick={() => control(c, 'stop')}>Stop</Action>
+                          </>
+                        ) : ['created', 'exited', 'stopped'].includes(c.status) ? (
+                          <Action icon="play_arrow" onClick={() => control(c, 'start')}>Start</Action>
+                        ) : c.status === 'restarting' && (
+                          <Action icon="stop" danger onClick={() => control(c, 'stop')}>Stop</Action>
+                        ))}
+                        {(!canControl(c) || stoppedStates.includes(c.status)) && (
+                          <Action icon="delete" danger onClick={() => {
+                            setSelected(c);
+                            setDeleteError('');
+                            deleteDialog.current.showModal();
+                          }}>Delete</Action>
+                        )}
+                      </fieldset>
+                    </td>
+                  </tr>
+                  <tr className="lf-inspector" inert={!open}>
+                    <td colSpan={5}>
+                      <CollapsiblePanel>
+                        <div className="lf-inspector-body">
+                          <dl>
+                            <div><dt>Container ID</dt><dd>{c.id}</dd></div>
+                            <div><dt>Runtime</dt><dd>{c.runtime === 'docker' ? 'Docker' : c.runtime_mode || 'LinuxForge'}</dd></div>
+                            {c.created_at && <div><dt>Created</dt><dd>{createdOn(c.created_at)}</dd></div>}
+                            {c.status === 'exited' && c.exit_code != null && <div><dt>Exit code</dt><dd>{c.exit_code}</dd></div>}
+                            {c.ip && <div><dt>IP address</dt><dd>{c.ip}</dd></div>}
+                            {c.restart_count > 0 && <div><dt>Restarts</dt><dd><RollingCount value={c.restart_count} /></dd></div>}
+                            {c.health_status && !['unknown', 'unconfigured'].includes(c.health_status) &&
+                              <div><dt>Health</dt><dd><HealthBadge status={c.health_status} /></dd></div>}
+                            {c.volumes?.map(({ name, target, readOnly }) => (
+                              <div key={target} className="lf-volume">
+                                <dt>Volume mount</dt><dd>{name} → {target} ({readOnly ? 'read-only' : 'read/write'})</dd>
+                              </div>
+                            ))}
+                            {!practice && c.publicUrl && (
+                              <div className="lf-volume"><dt>Public link</dt>
+                                <dd><a target="_blank" rel="noopener noreferrer" href={c.publicUrl}>{c.publicUrl}</a></dd>
+                              </div>
+                            )}
+                          </dl>
+                          {canControl(c) && (
+                            <fieldset className="lf-policy" aria-label={`Settings for ${name}`} disabled={!!busy}>
+                              <RestartPolicy compact value={c.restart} onChange={(value) => control(c, 'policy', value)} />
+                              {!practice && isRunning(c) && c.repository && (c.publicUrl
+                                ? <Action icon="link_off" onClick={() => control(c, 'unshare')}>Stop sharing</Action>
+                                : <Action icon="share" onClick={() => setRepositoryDialog({ app: c })}>Share publicly</Action>)}
+                            </fieldset>
+                          )}
+                        </div>
+                      </CollapsiblePanel>
+                    </td>
+                  </tr>
+                </Collapsible>
+              );
+            })}
+          </table>
+        )}
+        {!inventory.loading && (counts || images !== null) && (
+          <footer className="lf-totals">
+            {counts && (
+              <span aria-live="polite" aria-atomic="true">
+                Showing <RollingCount value={visible.length} /> of <RollingCount value={all.length} /> {all.length === 1 ? 'container' : 'containers'}
+              </span>
+            )}
+            {healthy !== null && <Link href="/health"><RollingCount value={healthy} /> healthy</Link>}
+            {images !== null && <Link href="/registry"><RollingCount value={images} /> {images === 1 ? 'image' : 'images'}</Link>}
+          </footer>
+        )}
       </section>
 
       <dialog
@@ -266,19 +355,19 @@ export default function DashboardPage() {
         aria-describedby="delete-description"
         onCancel={(event) => { if (deleting) event.preventDefault(); }}
         onClose={() => setSelected(null)}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[#424754] bg-[#1c1b1d] p-6 text-[#e5e1e4] shadow-2xl backdrop:bg-black/70"
+        className="lf-delete"
       >
         <h2 id="delete-title" className="text-xl font-bold">Delete container?</h2>
-        <p id="delete-description" className="mt-3 text-sm leading-6 text-[#c2c6d6]">
-          This permanently deletes <strong className="break-all text-[#e5e1e4]">{selected?.name || selected?.id}</strong>
+        <p id="delete-description" className="mt-3 text-sm leading-6">
+          This permanently deletes <strong className="break-all">{selected?.name || selected?.id}</strong>
           {selected?.name && ` (${selected.id})`}, its files, logs and statistics. Images and host volumes are kept.
         </p>
-        {deleteError && <p role="alert" className="mt-3 text-sm text-[#ffb4ab]">{deleteError}</p>}
+        {deleteError && <p role="alert" className="mt-3 text-sm font-semibold">{deleteError}</p>}
         <div className="mt-6 flex justify-end gap-3">
-          <button disabled={deleting} onClick={() => deleteDialog.current.close()} className="rounded-lg border border-[#424754] px-4 py-2 text-sm hover:bg-[#353437]">Cancel</button>
-          <button disabled={deleting} onClick={handleDelete} className="rounded-lg bg-[#ffb4ab] px-4 py-2 text-sm font-bold text-[#690005] hover:bg-[#ffdad6] disabled:opacity-60">
+          <Button disabled={deleting} onClick={() => deleteDialog.current.close()} className="lf-btn">Cancel</Button>
+          <Button data-agent-confirm="Deletes the selected container and all its files" disabled={deleting} onClick={handleDelete} className="lf-btn lf-primary">
             {deleting ? 'Deleting…' : 'Delete container'}
-          </button>
+          </Button>
         </div>
       </dialog>
 
@@ -295,6 +384,6 @@ export default function DashboardPage() {
           runtime.refresh();
         }} />}
       {terminal && <ContainerTerminal container={terminal} onClose={() => setTerminal(null)} />}
-    </div>
+    </main>
   );
 }

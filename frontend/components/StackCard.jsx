@@ -31,7 +31,7 @@ export default function StackCard({ stack, onViewLogs, onStop }) {
           containers.map((c, i) => (
             <div
               key={i}
-              className="flex items-center justify-between text-sm py-1 px-2 rounded-lg hover:bg-[var(--bg-secondary)] transition-colors"
+              className="flex items-center justify-between text-sm py-1 px-2 rounded hover:bg-[var(--bg-secondary)] transition-colors"
             >
               <div className="flex items-center gap-2">
                 <StatusDot status={c.status || 'running'} size="xs" />

@@ -9,13 +9,13 @@ import {
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 shadow-xl text-xs">
-      <div className="text-slate-400 mb-1">{label}</div>
+    <div className="bg-lf-paper border border-lf-rule rounded px-3 py-2 shadow-xl text-xs">
+      <div className="text-lf-muted mb-1">{label}</div>
       {payload.map((p, i) => (
         <div key={i} className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full" style={{ background: p.color }} />
-          <span className="text-slate-300">{p.name}: </span>
-          <span className="text-white font-medium">{p.value}{p.unit}</span>
+          <span className="text-lf-ink">{p.name}: </span>
+          <span className="text-lf-ink font-medium">{p.value}{p.unit}</span>
         </div>
       ))}
     </div>
@@ -44,7 +44,7 @@ export function CpuChart({ data = [] }) {
           <Line
             type="monotone"
             dataKey="cpu"
-            stroke="#3366ff"
+            stroke="var(--lf-accent)"
             strokeWidth={2}
             dot={false}
             name="CPU" unit="%"
@@ -75,14 +75,14 @@ export function MemoryChart({ data = [] }) {
           <Tooltip content={<CustomTooltip />} />
           <defs>
             <linearGradient id="memGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.3} />
-              <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
+              <stop offset="5%" stopColor="var(--lf-accent)" stopOpacity={0.3} />
+              <stop offset="95%" stopColor="var(--lf-accent)" stopOpacity={0} />
             </linearGradient>
           </defs>
           <Area
             type="monotone"
             dataKey="memory"
-            stroke="#8b5cf6"
+            stroke="var(--lf-accent)"
             strokeWidth={2}
             fill="url(#memGrad)"
             name="Memory" unit=" MiB"
@@ -111,15 +111,15 @@ export function NetworkChart({ data = [] }) {
             tickFormatter={(v) => `${v}KiB`}
           />
           <Tooltip content={<CustomTooltip />} />
-          <Line type="monotone" dataKey="rx" stroke="#10b981" strokeWidth={2} dot={false} name="RX" unit=" KiB" />
-          <Line type="monotone" dataKey="tx" stroke="#06b6d4" strokeWidth={2} dot={false} name="TX" unit=" KiB" />
+          <Line type="monotone" dataKey="rx" stroke="var(--lf-accent)" strokeWidth={2} dot={false} name="RX" unit=" KiB" />
+          <Line type="monotone" dataKey="tx" stroke="var(--ui-foreground)" strokeDasharray="5 4" strokeWidth={2} dot={false} name="TX" unit=" KiB" />
         </LineChart>
       </ResponsiveContainer>
     </div>
   );
 }
 
-export function Sparkline({ data = [], dataKey = 'cpu', color = '#3366ff', height = 40 }) {
+export function Sparkline({ data = [], dataKey = 'cpu', color = 'var(--lf-accent)', height = 40 }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data}>
