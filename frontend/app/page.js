@@ -1,8 +1,10 @@
 'use client';
 
-import { Fragment, useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@ui-sdk/react/button';
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import ContainerFilters from '@/components/ContainerFilters';
+import RollingCount from '@/components/RollingCount';
 import Link from 'next/link';
 import HealthBadge from '@/components/HealthBadge';
 import RunContainer, { RestartPolicy } from '@/components/RunContainer';
@@ -10,6 +12,7 @@ import ContainerTerminal from '@/components/ContainerTerminal';
 import RepositoryDialog from '@/components/RepositoryDialog';
 import { containersApi, registryApi } from '@/lib/api';
 import useEngineQuery from '@/lib/useEngineQuery';
+import './inventory.css';
 
 async function registryImages() {
   const data = await registryApi.list();
@@ -29,7 +32,7 @@ function canControl(container) {
 
 function createdOn(value) {
   const time = new Date(value);
-  return Number.isNaN(time.getTime()) ? value : time.toLocaleString();
+  return Number.isNaN(time.getTime()) ? value : time.toLocaleString().replace(/\s+(?=[ap]m\b)/i, '\u00a0');
 }
 
 function Action({ icon, children, danger, onClick }) {
@@ -161,7 +164,6 @@ export default function DashboardPage() {
   }
 
   function emptyState() {
-    if (inventory.loading) return <h3>Checking containers…</h3>;
     if (inventory.error) return (
       <>
         <h3>{practice ? 'Practice data unavailable' : 'Engine unavailable'}</h3>
@@ -219,7 +221,7 @@ export default function DashboardPage() {
       <section className="lf-inventory">
         <ContainerFilters status={status} setStatus={setStatus} query={query} setQuery={setQuery}
           counts={counts} inactive={otherStates} refresh={refresh} refreshing={inventory.refreshing} />
-        {!visible.length ? <div className="lf-empty" role="status">{emptyState()}</div> : (
+        {!inventory.loading && !visible.length ? <div className="lf-empty" role="status">{emptyState()}</div> : (
           <table className="lf-table" aria-label="Container inventory">
             <thead>
               <tr>
@@ -230,69 +232,80 @@ export default function DashboardPage() {
                 <th scope="col">Actions</th>
               </tr>
             </thead>
-            <tbody>
-              {visible.map(c => {
-                const open = openId === c.id;
-                const name = c.name || c.id;
-                return (
-                  <Fragment key={c.id}>
-                    <tr className="lf-entry">
-                      <th scope="row">
-                        <Button className="lf-disclose" aria-expanded={open}
-                          aria-controls={open ? `details-${c.id}` : undefined}
-                          onClick={() => setExpanded(open ? null : c.id)}>
-                          <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
-                          {name}
-                        </Button>
-                      </th>
-                      <td className="lf-status">
-                        <span data-running={isRunning(c)}>{c.status}</span>
-                      </td>
-                      <td className="lf-data" data-label="Image">{c.image || 'rootfs'}</td>
-                      <td className="lf-data" data-label="Ports">
-                        {c.ports?.length ? c.ports.map(({ host, container, protocol }) => (
-                          <div key={host + protocol}>
-                            {c.runtime_live && protocol === 'tcp' ?
-                              <a target="_blank" rel="noopener noreferrer"
-                                href={`http://127.0.0.1:${host}`}>127.0.0.1:{host}</a> : `127.0.0.1:${host}`}
-                            {' → '}{container}/{protocol}
-                          </div>
-                        )) : '—'}
-                      </td>
-                      <td>
-                        <fieldset disabled={!!busy} aria-label={`Manage ${name}`} className="lf-controls">
-                          {busy === c.id && <span role="status" className="text-xs">Updating…</span>}
-                          {canControl(c) && (isRunning(c) ? (
-                            <>
-                              <Action icon="terminal" onClick={() => setTerminal(c)}>Terminal</Action>
-                              <Action icon="restart_alt" onClick={() => control(c, 'restart')}>Restart</Action>
-                              <Action icon="stop" danger onClick={() => control(c, 'stop')}>Stop</Action>
-                            </>
-                          ) : ['created', 'exited', 'stopped'].includes(c.status) ? (
-                            <Action icon="play_arrow" onClick={() => control(c, 'start')}>Start</Action>
-                          ) : c.status === 'restarting' && (
+            {inventory.loading && (
+              <tbody>
+                <tr>
+                  <td colSpan={5}>
+                    <div className="lf-checking" role="status">
+                      <span className="sr-only">Checking containers…</span>
+                      <i /><i /><i /><i /><i />
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            )}
+            {visible.map(c => {
+              const open = openId === c.id;
+              const name = c.name || c.id;
+              return (
+                <Collapsible key={c.id} render={<tbody />} open={open}
+                  onOpenChange={next => setExpanded(next ? c.id : null)}>
+                  <tr className="lf-entry">
+                    <th scope="row">
+                      <CollapsibleTrigger className="lf-disclose">
+                        <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                        {name}
+                      </CollapsibleTrigger>
+                    </th>
+                    <td className="lf-status">
+                      <span data-running={isRunning(c)}>{c.status}</span>
+                    </td>
+                    <td className="lf-data" data-label="Image">{c.image || 'rootfs'}</td>
+                    <td className="lf-data" data-label="Ports">
+                      {c.ports?.length ? c.ports.map(({ host, container, protocol }) => (
+                        <div key={host + protocol}>
+                          {c.runtime_live && protocol === 'tcp' ?
+                            <a target="_blank" rel="noopener noreferrer"
+                              href={`http://127.0.0.1:${host}`}>127.0.0.1:{host}</a> : `127.0.0.1:${host}`}
+                          {' → '}{container}/{protocol}
+                        </div>
+                      )) : '—'}
+                    </td>
+                    <td>
+                      <fieldset disabled={!!busy} aria-label={`Manage ${name}`} className="lf-controls">
+                        {busy === c.id && <span role="status" className="text-xs">Updating…</span>}
+                        {canControl(c) && (isRunning(c) ? (
+                          <>
+                            <Action icon="terminal" onClick={() => setTerminal(c)}>Terminal</Action>
+                            <Action icon="restart_alt" onClick={() => control(c, 'restart')}>Restart</Action>
                             <Action icon="stop" danger onClick={() => control(c, 'stop')}>Stop</Action>
-                          ))}
-                          {(!canControl(c) || stoppedStates.includes(c.status)) && (
-                            <Action icon="delete" danger onClick={() => {
-                              setSelected(c);
-                              setDeleteError('');
-                              deleteDialog.current.showModal();
-                            }}>Delete</Action>
-                          )}
-                        </fieldset>
-                      </td>
-                    </tr>
-                    {open && (
-                      <tr id={`details-${c.id}`} className="lf-inspector">
-                        <td colSpan={5}>
+                          </>
+                        ) : ['created', 'exited', 'stopped'].includes(c.status) ? (
+                          <Action icon="play_arrow" onClick={() => control(c, 'start')}>Start</Action>
+                        ) : c.status === 'restarting' && (
+                          <Action icon="stop" danger onClick={() => control(c, 'stop')}>Stop</Action>
+                        ))}
+                        {(!canControl(c) || stoppedStates.includes(c.status)) && (
+                          <Action icon="delete" danger onClick={() => {
+                            setSelected(c);
+                            setDeleteError('');
+                            deleteDialog.current.showModal();
+                          }}>Delete</Action>
+                        )}
+                      </fieldset>
+                    </td>
+                  </tr>
+                  <tr className="lf-inspector" inert={!open}>
+                    <td colSpan={5}>
+                      <CollapsiblePanel>
+                        <div className="lf-inspector-body">
                           <dl>
                             <div><dt>Container ID</dt><dd>{c.id}</dd></div>
                             <div><dt>Runtime</dt><dd>{c.runtime === 'docker' ? 'Docker' : c.runtime_mode || 'LinuxForge'}</dd></div>
                             {c.created_at && <div><dt>Created</dt><dd>{createdOn(c.created_at)}</dd></div>}
                             {c.status === 'exited' && c.exit_code != null && <div><dt>Exit code</dt><dd>{c.exit_code}</dd></div>}
                             {c.ip && <div><dt>IP address</dt><dd>{c.ip}</dd></div>}
-                            {c.restart_count > 0 && <div><dt>Restarts</dt><dd>{c.restart_count}</dd></div>}
+                            {c.restart_count > 0 && <div><dt>Restarts</dt><dd><RollingCount value={c.restart_count} /></dd></div>}
                             {c.health_status && !['unknown', 'unconfigured'].includes(c.health_status) &&
                               <div><dt>Health</dt><dd><HealthBadge status={c.health_status} /></dd></div>}
                             {c.volumes?.map(({ name, target, readOnly }) => (
@@ -314,20 +327,24 @@ export default function DashboardPage() {
                                 : <Action icon="share" onClick={() => setRepositoryDialog({ app: c })}>Share publicly</Action>)}
                             </fieldset>
                           )}
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
+                        </div>
+                      </CollapsiblePanel>
+                    </td>
+                  </tr>
+                </Collapsible>
+              );
+            })}
           </table>
         )}
-        {(counts || images !== null) && (
+        {!inventory.loading && (counts || images !== null) && (
           <footer className="lf-totals">
-            {counts && <span>Showing {visible.length} of {all.length} {all.length === 1 ? 'container' : 'containers'}</span>}
-            {healthy !== null && <Link href="/health">{healthy} healthy</Link>}
-            {images !== null && <Link href="/registry">{images} {images === 1 ? 'image' : 'images'}</Link>}
+            {counts && (
+              <span aria-live="polite" aria-atomic="true">
+                Showing <RollingCount value={visible.length} /> of <RollingCount value={all.length} /> {all.length === 1 ? 'container' : 'containers'}
+              </span>
+            )}
+            {healthy !== null && <Link href="/health"><RollingCount value={healthy} /> healthy</Link>}
+            {images !== null && <Link href="/registry"><RollingCount value={images} /> {images === 1 ? 'image' : 'images'}</Link>}
           </footer>
         )}
       </section>

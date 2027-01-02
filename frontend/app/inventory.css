@@ -1,0 +1,112 @@
+.lf-filter [data-slot="segmented-control-item"] { font-weight: 580; }
+.lf-filter [data-slot="segmented-control-indicator"] {
+  top: auto;
+  bottom: 0;
+  height: 3px;
+  min-width: 0;
+  padding: 0;
+  background: var(--lf-ink);
+  border: 0;
+  border-radius: 0;
+  pointer-events: none;
+}
+.lf-filter [data-slot="segmented-control-indicator"]:not([data-visible]) { visibility: hidden; }
+.lf-filter [data-visible] ~ [data-checked] { box-shadow: none; }
+
+.lf-count {
+  display: inline-flex;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+  overflow: clip;
+}
+.lf-count > span { position: relative; flex: 0 0 1ch; }
+.lf-count [data-digit] { display: block; }
+.lf-count [data-digit]::before { content: attr(data-digit); }
+.lf-count [data-digit] + span { position: absolute; inset: 0; opacity: 0; }
+
+.lf-search input { min-width: 0; }
+.lf-search input:focus { outline: none; box-shadow: none; }
+.lf-search kbd {
+  display: none;
+  margin-inline-end: 4px;
+  padding: 0 5px;
+  font: 500 12px/18px var(--ui-font-mono);
+  color: var(--lf-muted);
+  border: 1px solid var(--lf-rule);
+  border-radius: 3px;
+}
+@media (hover: hover) and (min-width: 970px) {
+  .lf-search:not(:focus-within) kbd { display: block; }
+}
+@media (hover: hover) {
+  .lf-search:hover:not(:focus-within) { border-color: var(--lf-muted); }
+  .lf-entry:hover { background: color-mix(in srgb, var(--lf-accent-soft) 65%, transparent); }
+}
+@media (pointer: coarse) {
+  .lf-inventory .lf-search input { font-size: 16px; }
+}
+
+.lf-checking {
+  height: 70px;
+  display: grid;
+  grid-template-columns: 22% 13% 19% 22% 24%;
+  align-items: center;
+}
+.lf-checking i {
+  height: 12px;
+  width: 60%;
+  max-width: 145px;
+  background: var(--lf-accent-soft);
+  border-radius: 2px;
+}
+.lf-checking i:first-of-type { margin-inline-start: 31px; }
+.lf-checking i:last-child { justify-self: end; height: 34px; }
+
+.lf-disclose::after { content: none; }
+.lf-table .lf-inspector td { padding: 0; }
+.lf-inspector:not(:has([data-slot="collapsible-panel"])) { display: none; }
+.lf-inspector [data-slot="collapsible-panel"] { color: var(--lf-ink); }
+.lf-inspector-body { padding: 24px 26px 18px 31px; }
+
+@media (max-width: 840px) {
+  .lf-inspector-body { padding: 18px; }
+  .lf-table tr:has(.lf-checking), .lf-table td:has(.lf-checking) { display: block; padding: 0; }
+  .lf-checking {
+    height: 164px;
+    grid-template-columns: 1fr 100px;
+    align-content: center;
+    gap: 16px;
+  }
+  .lf-checking i:nth-of-type(n+3) { grid-column: 1 / -1; margin-inline-start: 31px; }
+  .lf-checking i:last-child { justify-self: start; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lf-inventory { --lf-travel: var(--lf-ease); }
+  @supports (transition-timing-function: linear(0, 1)) {
+    .lf-inventory {
+      /* Critically damped glide, no overshoot on controls or panel heights. */
+      --lf-travel: linear(0, .062, .191, .337, .475, .594, .692, .77, .83, .877,
+        .911, .936, .954, .968, .977, .984, .989, .992, .995, .997, 1);
+    }
+  }
+  .lf-count { transition: width 220ms var(--lf-travel); }
+  .lf-filter [data-slot="segmented-control-indicator"]:not([data-activation-direction="none"]) {
+    transition: left 220ms var(--lf-travel), width 220ms var(--lf-travel);
+  }
+  .lf-filter [data-slot="segmented-control-item"] { transition: color 120ms ease-out; }
+  .lf-search { transition: border-color 120ms ease-out; }
+  .lf-entry { transition: background-color 120ms ease-out; }
+  .lf-disclose span { transition: transform 240ms var(--lf-travel); }
+  .lf-inspector [data-slot="collapsible-panel"] {
+    height: var(--collapsible-panel-height);
+    overflow: hidden;
+    transition: height 240ms var(--lf-travel), opacity 160ms ease-out;
+  }
+  .lf-inspector [data-slot="collapsible-panel"]:is([data-starting-style], [data-ending-style]) {
+    height: 0;
+    opacity: 0;
+  }
+  .lf-empty, .lf-table tbody[data-slot="collapsible"] { animation: lf-results 160ms ease-out; }
+  @keyframes lf-results { from { opacity: .65; } }
+}

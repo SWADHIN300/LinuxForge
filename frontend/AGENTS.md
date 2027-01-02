@@ -10,3 +10,8 @@ Before using ui-sdk, follow the `ui-sdk` skill if installed and read
 `node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search
 `node_modules/@ui-sdk/react/docs/core.md` by heading and read
 `node_modules/@ui-sdk/react/docs/rendering.md`.
+
+## Interface design
+
+Keep LinuxForge’s ink-and-ivory palette, existing typefaces and icon set.
+Support keyboard navigation and respect reduced-motion preferences.

@@ -8,6 +8,7 @@ import {
 } from '@ui-sdk/react/drawer';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
 import NotificationBell from './NotificationBell';
+import ThemeToggle from './ThemeToggle';
 
 const primary = [
   ['/', 'Containers'], ['/registry', 'Registry'], ['/stacks', 'Stacks'], ['/logs', 'Logs'],
@@ -19,6 +20,7 @@ const tools = [
 ];
 const docs = ['/docs', 'Docs'];
 const practice = process.env.NEXT_PUBLIC_PRACTICE === 'true';
+const engine = practice ? 'Practice mode' : 'Local engine';
 
 function Brand({ onNavigate }) {
   return (
@@ -64,10 +66,11 @@ export default function Navbar() {
           <Link href="/docs" className="lf-docs" aria-current={pathname === '/docs' ? 'page' : undefined}>
             <span className="material-symbols-outlined" aria-hidden="true">menu_book</span>Docs
           </Link>
+          <ThemeToggle />
           <NotificationBell />
           <span className="lf-mode">
             <span className="material-symbols-outlined" aria-hidden="true">{practice ? 'science' : 'computer'}</span>
-            {practice ? 'Practice mode' : 'Local engine'}
+            {engine}
           </span>
           <Drawer side="right" preventEdgeSwipe open={mobileOpen} onOpenChange={setMobileOpen}>
             <DrawerTrigger aria-label="Open navigation" className="lf-tool lf-mobile-menu">
@@ -82,6 +85,7 @@ export default function Navbar() {
                   <span className="material-symbols-outlined" aria-hidden="true">close</span>
                 </DrawerClose>
               </div>
+              <span className="lf-drawer-mode">{engine}</span>
               <nav aria-label="Main">
                 {primary.map(link)}
                 {shortcuts.map(link)}

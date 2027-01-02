@@ -96,95 +96,98 @@ export default function RunContainer({ runtime, registry, onClose, onLaunch }) {
   return (
     <dialog ref={dialog} aria-labelledby="run-title" onClose={onClose} onCancel={(event) => { if (creating) event.preventDefault(); }}
       className="lf-dialog">
-      <div className="mb-6 flex items-center justify-between gap-3">
+      <header>
         <h2 id="run-title">Run container</h2>
         <Button aria-label="Close launch dialog" disabled={creating} onClick={() => dialog.current.close()} className="lf-tool">
           <span aria-hidden="true" className="material-symbols-outlined">close</span>
         </Button>
-      </div>
+      </header>
       <form onSubmit={launch}>
-        <fieldset disabled={creating || !!progress || runtime.loading} className="grid min-w-0 gap-5 text-sm font-semibold">
-          <div>
-            <label>Runtime
-              <select className={field + ' mt-2'} value={docker ? 'docker' : 'native'} onChange={(e) => {
-                setEngine(e.target.value);
-                choose(null);
-              }}>
-                <option value="docker" disabled={!runtime.data?.available}>Docker</option>
-                <option value="native">LinuxForge · C engine</option>
-              </select>
-            </label>
-            <p className="mt-2 text-xs font-normal leading-relaxed text-lf-muted">
-              {process.env.NEXT_PUBLIC_PRACTICE === 'true' ? 'Practice mode simulates launches without running your command.' :
-                runtime.loading ? 'Checking runtimes…' : docker ? 'Select a local image or enter a public Docker Hub name. Only pull images you trust.' :
-                'Uses the LinuxForge registry. Native launches require a Linux engine with root privileges. Choose Docker to run as an ordinary user.'}
-            </p>
-            {!runtime.loading && !runtime.data?.available && <p className="mt-2 text-xs font-normal text-lf-accent">
-              {runtime.error || runtime.data?.error || 'Docker is unavailable.'}
-            </p>}
-          </div>
-          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-            {docker ? (
-              <Field className="min-w-0 gap-2">
-                <FieldLabel>Image <span aria-hidden="true" className="text-xs font-normal text-lf-accent">(required)</span></FieldLabel>
-                <Input required className={field} list="docker-images" placeholder={localDocker ? 'owner/image:tag' : 'e.g. alpine:latest'}
-                  autoComplete="off" value={image} onValueChange={choose} />
-                <datalist id="docker-images">{images.map(tag => <option key={tag} value={tag} />)}</datalist>
-              </Field>
-            ) : (
-              <label className="min-w-0">Image <span aria-hidden="true" className="text-xs font-normal text-lf-accent">(required)</span>
-                <select required className={field + ' mt-2'} value={image} onChange={(e) => choose(e.target.value)}>
-                  {!images.length && <option value="">{loading ? 'Loading…' : 'No local images'}</option>}
-                  {images.map(tag => <option key={tag} value={tag}>{tag}</option>)}
+        <div className="lf-dialog-body">
+          <fieldset disabled={creating || !!progress || runtime.loading} className="grid min-w-0 gap-5 text-sm font-semibold">
+            <div>
+              <label>Runtime
+                <select className={field + ' mt-2'} value={docker ? 'docker' : 'native'} onChange={(e) => {
+                  setEngine(e.target.value);
+                  choose(null);
+                }}>
+                  <option value="docker" disabled={!runtime.data?.available}>Docker</option>
+                  <option value="native">LinuxForge · C engine</option>
                 </select>
               </label>
-            )}
-            <Field className="min-w-0 gap-2">
-              <FieldLabel>Container name</FieldLabel>
-              <Input className={field} name="name" placeholder="Optional, e.g. demo-web" />
-            </Field>
-          </div>
-          {localDocker && <div className="-mt-2 flex flex-wrap items-center gap-3 text-xs">
-            <Button type="button" disabled={!image.trim()} onClick={pull}
-              className="lf-btn" data-agent-confirm="Downloads this image from Docker Hub">
-              {missing ? 'Pull from Docker Hub' : 'Pull latest copy'}
-            </Button>
-            <span role="status" className="min-w-0 flex-1 break-words font-normal text-lf-muted">
-              {progress || (missing ? 'Pull the image before launching.' : 'Available locally')}
-            </span>
-          </div>}
-          <Field className="gap-2">
-            <FieldLabel>Command</FieldLabel>
-            <Input className={field} name="command" placeholder="Use the image default"
-              value={command ?? (docker ? defaultCommand(image) : '')} onValueChange={setCommand} />
-          </Field>
-          {localDocker && <DockerSettings volumes={runtime.data?.volumes} />}
-          {docker ? <RestartPolicy value={restart} onChange={setRestart} /> : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field className="gap-2">
-                <FieldLabel>CPU set</FieldLabel>
-                <Input className={field} name="cpuset" placeholder="Optional, e.g. 0-1" />
-              </Field>
-              <label>Mode
-                <select className={field + ' mt-2'} name="mode">
-                  <option value="rootless">Rootless</option>
-                  <option value="privileged">Privileged</option>
-                </select>
-              </label>
+              <p className="mt-2 text-xs font-normal leading-relaxed text-lf-muted">
+                {process.env.NEXT_PUBLIC_PRACTICE === 'true' ? 'Practice mode simulates launches without running your command.' :
+                  runtime.loading ? 'Checking runtimes…' : docker ? 'Select a local image or enter a public Docker Hub name. Only pull images you trust.' :
+                  'Uses the LinuxForge registry. Native launches require a Linux engine with root privileges. Choose Docker to run as an ordinary user.'}
+              </p>
+              {!runtime.loading && !runtime.data?.available && <p className="mt-2 text-xs font-normal text-lf-accent">
+                {runtime.error || runtime.data?.error || 'Docker is unavailable.'}
+              </p>}
             </div>
-          )}
-          {!loading && !docker && !image && <p className="text-xs font-normal text-lf-accent">
-            {registry.error || <>Create an image in the <Link className="underline" href="/registry">Container Registry</Link> before launching.</>}</p>}
-          {error && <p role="alert" className="break-words font-normal text-lf-ink">{error}</p>}
-          <div className="flex gap-3">
-            <Button type="submit" disabled={loading || !image.trim() || missing} className="lf-btn lf-primary flex-1"
-              data-agent-confirm="Launches a new container with the selected settings">
-              {creating ? 'Launching…' : 'Launch container'}
-            </Button>
-            <Button type="button" onClick={() => dialog.current.close()} className="lf-btn">Cancel</Button>
-          </div>
-        </fieldset>
-        {progress && <Button type="button" className="mt-3 text-sm text-lf-ink" onClick={() => download.current?.abort()}>Cancel pull</Button>}
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              {docker ? (
+                <Field className="min-w-0 gap-2">
+                  <FieldLabel>Image <span aria-hidden="true" className="text-xs font-normal text-lf-accent">(required)</span></FieldLabel>
+                  <Input required className={field} list="docker-images" placeholder={localDocker ? 'owner/image:tag' : 'e.g. alpine:latest'}
+                    autoComplete="off" value={image} onValueChange={choose} />
+                  <datalist id="docker-images">{images.map(tag => <option key={tag} value={tag} />)}</datalist>
+                </Field>
+              ) : (
+                <label className="min-w-0">Image <span aria-hidden="true" className="text-xs font-normal text-lf-accent">(required)</span>
+                  <select required className={field + ' mt-2'} value={image} onChange={(e) => choose(e.target.value)}>
+                    {!images.length && <option value="">{loading ? 'Loading…' : 'No local images'}</option>}
+                    {images.map(tag => <option key={tag} value={tag}>{tag}</option>)}
+                  </select>
+                </label>
+              )}
+              <Field className="min-w-0 gap-2">
+                <FieldLabel>Container name</FieldLabel>
+                <Input className={field} name="name" placeholder="Optional, e.g. demo-web" />
+              </Field>
+            </div>
+            {localDocker && <div className="-mt-2 flex flex-wrap items-center gap-3 text-xs">
+              <Button type="button" disabled={!image.trim()} onClick={pull}
+                className="lf-btn" data-agent-confirm="Downloads this image from Docker Hub">
+                {missing ? 'Pull from Docker Hub' : 'Pull latest copy'}
+              </Button>
+              <span role="status" className="min-w-0 flex-1 break-words font-normal text-lf-muted">
+                {progress || (missing ? 'Pull the image before launching.' : 'Available locally')}
+              </span>
+            </div>}
+            <Field className="gap-2">
+              <FieldLabel>Command</FieldLabel>
+              <Input className={field} name="command" placeholder="Use the image default"
+                value={command ?? (docker ? defaultCommand(image) : '')} onValueChange={setCommand} />
+            </Field>
+            {localDocker && <DockerSettings volumes={runtime.data?.volumes} />}
+            {docker ? <RestartPolicy value={restart} onChange={setRestart} /> : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field className="gap-2">
+                  <FieldLabel>CPU set</FieldLabel>
+                  <Input className={field} name="cpuset" placeholder="Optional, e.g. 0-1" />
+                </Field>
+                <label>Mode
+                  <select className={field + ' mt-2'} name="mode">
+                    <option value="rootless">Rootless</option>
+                    <option value="privileged">Privileged</option>
+                  </select>
+                </label>
+              </div>
+            )}
+            {!loading && !docker && !image && <p className="text-xs font-normal text-lf-accent">
+              {registry.error || <>Create an image in the <Link className="underline" href="/registry">Container Registry</Link> before launching.</>}</p>}
+          </fieldset>
+        </div>
+        {error && <p role="alert" className="break-words text-lf-ink">{error}</p>}
+        <footer>
+          <Button type="submit" disabled={creating || !!progress || loading || !image.trim() || missing} className="lf-btn lf-primary flex-1"
+            data-agent-confirm="Launches a new container with the selected settings">
+            {creating ? 'Launching…' : 'Launch container'}
+          </Button>
+          <Button type="button" disabled={creating} onClick={() => progress ? download.current?.abort() : dialog.current.close()} className="lf-btn">
+            {progress ? 'Cancel pull' : 'Cancel'}
+          </Button>
+        </footer>
       </form>
     </dialog>
   );

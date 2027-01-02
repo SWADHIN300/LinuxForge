@@ -121,7 +121,7 @@ export default function DocumentationPage() {
                 a JSON file path such as <code>stacks/test.json</code>.
               </li>
               <li>
-                <strong>Check the result.</strong> Find the name on the <Link href="/">Dashboard</Link>.
+                <strong>Check the result.</strong> Find the name under <Link href="/">Containers</Link>.
                 Read startup messages in <Link href="/logs">Logs Viewer</Link>, track CPU, memory and traffic
                 in <Link href="/stats">Performance</Link> or pause either view. Docker statistics accumulate while the view is open.
                 For Docker, open <strong>Terminal</strong> and try <code>id</code> in the container. For the C engine,

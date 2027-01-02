@@ -13,6 +13,11 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="antialiased">
+        <script id="theme-init" dangerouslySetInnerHTML={{ __html: `
+          try {
+            if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark')
+          } catch {}
+        ` }} />
         <ThemeProvider>
           <NotificationProvider>
             <a className="lf-skip" href="#content">Skip to content</a>

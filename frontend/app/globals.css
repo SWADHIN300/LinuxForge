@@ -40,15 +40,17 @@
 
 :root {
   color-scheme: light;
-  --lf-paper: #f7f6f0;
+  scrollbar-gutter: stable;
+  --lf-ease: cubic-bezier(.22, .7, .25, 1);
+  --lf-paper: #efeee7;
   --lf-ink: #20211e;
   --lf-muted: #5e6059;
-  --lf-rule: #c4c5bc;
+  --lf-rule: #bcbdb3;
   --lf-accent: var(--lf-ink);
   --lf-on-accent: #fff;
   --lf-accent-hover: #42443f;
-  --lf-accent-soft: #ecece4;
-  --lf-accent-edge: #a3a49a;
+  --lf-accent-soft: #e4e3da;
+  --lf-accent-edge: #808177;
   accent-color: var(--lf-accent);
 
   --ui-font-sans: 'Inter', system-ui, sans-serif;
@@ -84,6 +86,8 @@
   --lf-accent-soft: #30312d;
   --lf-accent-edge: #787971;
 }
+
+html:has(dialog:modal) { overflow: hidden; }
 
 body {
   min-height: 100dvh;
@@ -160,15 +164,17 @@ body {
   .lf-field:focus { border-color: var(--lf-accent); }
 
   .lf-dialog {
+    --dialog-pad: clamp(1rem, 4vw, 1.75rem);
     margin: auto;
     max-height: 90dvh;
     width: min(36rem, 100% - 2rem);
     overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--lf-ink);
     border-radius: 5px;
     background: var(--lf-paper);
     color: var(--lf-ink);
-    padding: clamp(1rem, 4vw, 1.75rem);
+    padding: var(--dialog-pad);
     box-shadow: 0 12px 40px rgb(0 0 0 / 16%);
   }
 
@@ -176,6 +182,28 @@ body {
   .lf-dialog h2 {
     font: 700 1.75rem/1.15 'Space Grotesk', sans-serif;
     letter-spacing: -0.04em;
+  }
+  .lf-dialog header, .lf-dialog footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+  }
+  .lf-dialog header { margin-bottom: 1rem; }
+  .lf-dialog footer { border-top: 1px solid var(--lf-rule); padding-top: 1rem; }
+  .lf-dialog form { display: flex; flex-direction: column; gap: 1rem; min-height: 0; }
+  .lf-dialog [role="alert"] { font-size: .875rem; max-height: 18dvh; overflow-y: auto; }
+
+  @media (min-height: 420px) {
+    .lf-dialog[open] { display: flex; flex-direction: column; }
+    .lf-dialog-body {
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin: -6px calc(-1 * var(--dialog-pad));
+      padding: 6px var(--dialog-pad);
+      scroll-padding-block: .75rem;
+    }
   }
 
   .btn-secondary, .btn-danger { border: 1px solid var(--lf-muted); border-radius: 4px; }
@@ -204,6 +232,39 @@ body {
   to { opacity: 1; }
 }
 
+@keyframes lf-arrive {
+  from { opacity: .55; translate: 0 5px; }
+}
+
+@keyframes lf-dialog-in {
+  from { opacity: 0; translate: 0 9px; scale: .992; }
+}
+
+@keyframes lf-theme-reveal {
+  from { clip-path: circle(0px at var(--lf-reveal-origin)); }
+  to { clip-path: circle(var(--lf-reveal-radius) at var(--lf-reveal-origin)); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  :root[data-theme-reveal]::view-transition { pointer-events: none; }
+  :root[data-theme-reveal]::view-transition-group(root) { overflow: clip; animation: none; }
+  :root[data-theme-reveal]::view-transition-old(root),
+  :root[data-theme-reveal]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  :root[data-theme-reveal]::view-transition-new(root) {
+    animation: lf-theme-reveal 580ms ease-out both;
+  }
+  :root[data-theme-fade] :is(body, .lf-header, .lf-page, .lf-btn, .lf-tool, .lf-field) {
+    transition: color 220ms ease-out, background-color 220ms ease-out, border-color 220ms ease-out;
+  }
   .animate-fade-in { animation: fadeIn 160ms ease-out; }
+  .lf-page > :is(div, main):not(.lf-dashboard) { animation: fadeIn 160ms ease-out; }
+  .lf-title { animation: lf-arrive 200ms var(--lf-ease); }
+  .lf-page dialog[open] { animation: lf-dialog-in 200ms var(--lf-ease); }
+  .lf-page dialog[open]::backdrop { animation: fadeIn 160ms ease-out; }
+  .lf-field { transition: border-color 140ms ease-out; }
+  .lf-dialog-body section > div:has(input) { animation: lf-arrive 150ms var(--lf-ease); }
+  .card tr td { transition: background-color 120ms ease-out; }
 }

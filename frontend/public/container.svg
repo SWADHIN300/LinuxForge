@@ -1,5 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 290" stroke="#20211e" fill="none" stroke-linejoin="round" stroke-linecap="round">
   <style>
+    @media (prefers-reduced-motion: no-preference) {
+      #load { animation: lower 740ms cubic-bezier(.32, 0, .16, 1); }
+      #ground { animation: ground 740ms cubic-bezier(.32, 0, .16, 1); }
+      @keyframes lower {
+        from { transform: translateY(-12px); }
+        76% { transform: translateY(1px); }
+        to { transform: translateY(0); }
+      }
+      @keyframes ground { from { opacity: .55; } }
+    }
+    @media (prefers-color-scheme: light) {
+      [stroke="#f7f6f0"] { stroke: #efeee7; }
+      [fill="#f7f6f0"] { fill: #efeee7; }
+    }
     @media (prefers-color-scheme: dark) {
       [stroke="#20211e"] { stroke: #f7f6f0; }
       [fill="#20211e"] { fill: #f7f6f0; }
@@ -51,11 +65,14 @@
   </defs>
 
   <!-- Ground projection -->
+  <g id="ground">
   <path d="M19 212 246 269l136-39-221-49Z" fill="url(#shadow)" stroke="none"/>
   <path d="M7 210h25m-9 8h64m94 40h36m12 14h35m-5-5h45m32-28h30m-19-12h47" stroke-width=".8"/>
+  </g>
 
   <!-- Twin falls, sheave and hook -->
-  <path d="M189 0v27m4-27v27m14-27v27m4-27v27" stroke-width="1.6"/>
+  <g id="load">
+  <path d="M189 -2v29m4-29v29m14-29v29m4-29v29" stroke-width="1.6"/>
   <path d="M185 21Q200 13 215 21v15l-8 9h-14l-8-9Z" fill="#20211e"/>
   <path d="M187 26h26v9l-6 7h-14l-6-7Z" fill="#f7f6f0"/>
   <path d="M187 26h26v9l-6 7h-14l-6-7Z" fill="url(#stripes)"/>
@@ -112,4 +129,5 @@
   <path d="M42 116 200 60l62 112" stroke-width="2"/>
   <path d="M42 113 200 58l64 113" stroke-width=".75"/>
   <path d="m44 115 10-3m201 47 6 11m-65-110 5-1 5 9" stroke-width="3.6"/>
+  </g>
 </svg>

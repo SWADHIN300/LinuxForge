@@ -17,7 +17,7 @@ export default function NotificationBell() {
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={10} className="w-80 max-w-[92vw] rounded border border-lf-muted bg-lf-paper text-lf-ink gap-0 overflow-hidden p-0">
+      <PopoverContent align="end" sideOffset={10} className="lf-notifications w-80 max-w-[92vw] rounded border border-lf-muted bg-lf-paper text-lf-ink gap-0 overflow-hidden p-0">
         <div className="flex items-center justify-between border-b border-lf-rule p-4">
           <PopoverTitle>Notifications</PopoverTitle>
           {notifications.length > 0 && <Button onClick={clearAll} className="text-xs font-medium underline underline-offset-4">Clear all</Button>}
