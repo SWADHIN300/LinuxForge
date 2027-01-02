@@ -1,12 +1,12 @@
 'use client';
 
 const HEALTH_MAP = {
-  healthy:   { label: 'Healthy',   dot: 'bg-[#4cd7f6]', text: 'text-[#4cd7f6]', bg: 'bg-[#4cd7f660]/10', border: 'border-[#4cd7f6]/25' },
-  running:   { label: 'Running',   dot: 'bg-[#4cd7f6]', text: 'text-[#4cd7f6]', bg: 'bg-[#4cd7f6]/10',   border: 'border-[#4cd7f6]/25' },
-  unhealthy: { label: 'Unhealthy', dot: 'bg-[#ffb4ab]', text: 'text-[#ffb4ab]', bg: 'bg-[#ffb4ab]/10',   border: 'border-[#ffb4ab]/25' },
-  degraded:  { label: 'Degraded',  dot: 'bg-[#d0bcff]', text: 'text-[#d0bcff]', bg: 'bg-[#d0bcff]/10',   border: 'border-[#d0bcff]/25' },
-  stopped:   { label: 'Stopped',   dot: 'bg-[#424754]', text: 'text-[#8c909f]', bg: 'bg-[#424754]/10',   border: 'border-[#424754]/25' },
-  unknown:   { label: 'Unknown',   dot: 'bg-[#8c909f]', text: 'text-[#8c909f]', bg: 'bg-[#8c909f]/10',   border: 'border-[#8c909f]/25' },
+  healthy:   { label: 'Healthy',   dot: 'bg-lf-accent', text: 'text-lf-accent', bg: 'bg-lf-accent/10', border: 'border-lf-accent/25' },
+  running:   { label: 'Running',   dot: 'bg-lf-accent', text: 'text-lf-accent', bg: 'bg-lf-accent/10',   border: 'border-lf-accent/25' },
+  unhealthy: { label: 'Unhealthy', dot: 'bg-lf-ink', text: 'text-lf-ink', bg: 'bg-lf-soft',   border: 'border-lf-muted' },
+  degraded:  { label: 'Degraded',  dot: 'bg-lf-accent', text: 'text-lf-accent', bg: 'bg-lf-accent/10',   border: 'border-lf-accent/25' },
+  stopped:   { label: 'Stopped',   dot: 'bg-lf-muted', text: 'text-lf-muted', bg: 'bg-lf-soft',   border: 'border-lf-rule' },
+  unknown:   { label: 'Unknown',   dot: 'bg-lf-muted', text: 'text-lf-muted', bg: 'bg-lf-soft',   border: 'border-lf-muted' },
 };
 
 export default function HealthBadge({ status = 'unknown' }) {

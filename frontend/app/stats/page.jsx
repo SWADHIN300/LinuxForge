@@ -26,13 +26,13 @@ export default function StatsPage() {
   return (
     <EngineView title="Container statistics" query={{ ...sources, refresh: () => { sources.refresh(); result.refresh(); } }}>
       <div className="flex flex-wrap items-center gap-4">
-        <label className="max-w-full">Container <select className="max-w-full rounded-lg bg-[#201f22] p-2" value={id || ''} onChange={(e) => setSelection(e.target.value)}>
+        <label className="max-w-full">Container <select className="max-w-full rounded border border-lf-muted bg-lf-paper p-2" value={id || ''} onChange={(e) => setSelection(e.target.value)}>
           {sources.data?.map((c) => <option key={c.id} value={c.id}>{c.name || c.id}</option>)}
         </select></label>
-        <label>History <select className="rounded-lg bg-[#201f22] p-2" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+        <label>History <select className="rounded border border-lf-muted bg-lf-paper p-2" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
           {[15, 60, 360, 1440].map((m) => <option key={m} value={m}>{m} min</option>)}
         </select></label>
-        {id && <button className="flex items-center gap-2 rounded-lg bg-[#adc6ff]/10 px-3 py-2 text-sm text-[#adc6ff] hover:bg-[#adc6ff]/20" onClick={() => setPaused(!paused)}>
+        {id && <button className="flex items-center gap-2 rounded bg-lf-accent/10 px-3 py-2 text-sm text-lf-accent hover:bg-lf-accent/20" onClick={() => setPaused(!paused)}>
           <span aria-hidden="true" className="material-symbols-outlined">{paused ? 'play_arrow' : 'pause'}</span>
           {paused ? 'Resume updates' : 'Pause updates · 2s'}
         </button>}

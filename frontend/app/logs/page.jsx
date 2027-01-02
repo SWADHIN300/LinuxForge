@@ -5,10 +5,10 @@ import useEngineQuery from '@/lib/useEngineQuery';
 import { containersApi, logsApi } from '@/lib/api';
 
 const LEVEL_STYLE = {
-  'INFO': 'text-[#acedff]',
-  'WARN': 'text-[#d0bcff]',
-  'ERR!': 'text-[#ffb4ab]',
-  'DONE': 'text-[#4cd7f6]',
+  'INFO': 'text-lf-ink',
+  'WARN': 'font-semibold text-lf-ink',
+  'ERR!': 'font-bold underline text-lf-ink',
+  'DONE': 'text-lf-accent',
 };
 
 export default function LogsPage() {
@@ -49,25 +49,25 @@ export default function LogsPage() {
   const warnCount = visible.filter((l) => l.level === 'WARN').length;
 
   return (
-    <div className={`flex flex-col md:flex-row overflow-hidden ${process.env.NEXT_PUBLIC_PRACTICE === 'true' ? 'h-[calc(100dvh-12rem)]' : 'h-[calc(100dvh-4rem)] -m-4 md:-m-8'}`}>
+    <div className="flex h-[calc(100dvh-13rem)] min-h-[36rem] flex-col overflow-hidden border-y border-lf-rule md:flex-row">
 
       {/* ── Container sidebar ─────────────────────────────────── */}
-      <aside className="max-h-40 overflow-y-auto md:max-h-none md:w-56 shrink-0 bg-[#131315] border-r border-[#424754]/20 flex flex-col">
+      <aside className="max-h-40 overflow-y-auto md:max-h-none md:w-56 shrink-0 bg-lf-paper border-b md:border-b-0 md:border-r border-lf-rule flex flex-col">
         <div className="px-5 pt-6 pb-4">
-          <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8c909f] mb-3">Active Nodes</div>
+          <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-lf-muted mb-3">Active Nodes</div>
           <div className="space-y-1">
             {containers.map((c) => (
               <button
                 key={c.id}
                 onClick={() => setActive(c.id)}
-                className={`w-full flex items-center justify-between p-3 rounded-l-lg transition-all text-left ${
+                className={`w-full flex items-center justify-between p-3 rounded-l-lg transition-colors text-left ${
                   active === c.id
-                    ? 'bg-[#1c1b1d] text-[#adc6ff] border-r-2 border-[#adc6ff] font-semibold'
-                    : 'text-zinc-400 hover:bg-[#1c1b1d] hover:text-zinc-200'
+                    ? 'bg-lf-soft text-lf-accent border-r-2 border-lf-accent font-semibold'
+                    : 'text-lf-muted hover:bg-lf-soft hover:text-lf-ink'
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span className={`h-2 w-2 shrink-0 rounded-full bg-[#4cd7f6] ${active === c.id ? 'animate-pulse' : ''}`} />
+                  <span className={`h-2 w-2 shrink-0 rounded-full bg-lf-accent ${active === c.id ? 'animate-pulse' : ''}`} />
                   <span className="break-all font-mono text-sm">{c.name || c.id}</span>
                 </div>
                 <span className="pl-1 text-[10px] opacity-80 font-mono">{c.id}</span>
@@ -78,35 +78,35 @@ export default function LogsPage() {
       </aside>
 
       {/* ── Main log area ──────────────────────────────────────── */}
-      <main className="min-h-0 flex-1 flex flex-col bg-[#131315] min-w-0">
+      <main className="min-h-0 flex-1 flex flex-col bg-lf-paper min-w-0">
 
         {/* Header bar */}
-        <div className="min-h-14 shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:px-6 bg-[#1c1b1d] border-b border-[#424754]/10">
+        <div className="min-h-14 shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:px-6 bg-lf-soft border-b border-lf-rule">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[#adc6ff] text-xl">terminal</span>
-              <h1 className="font-['Space_Grotesk'] font-bold text-lg tracking-tight text-[#e5e1e4]">{active || 'Container logs'}</h1>
+              <span className="material-symbols-outlined text-lf-accent text-xl">terminal</span>
+              <h1 className="font-['Space_Grotesk'] font-bold text-lg tracking-tight text-lf-ink">{active || 'Container logs'}</h1>
             </div>
-            <div className="h-4 w-px bg-[#424754]/50" />
+            <div className="h-4 w-px bg-lf-soft" />
             {/* Follow toggle */}
             <button
               aria-pressed={follow} onClick={() => setFollow((f) => !f)}
-              className="flex items-center gap-2 px-3 py-1 bg-[#0e0e10] rounded-lg border border-[#424754]/20"
+              className="flex items-center gap-2 px-3 py-1 bg-lf-paper rounded border border-lf-rule"
             >
-              <span className="text-[10px] font-bold text-zinc-300 uppercase tracking-widest">{follow ? 'Follow · 1s' : 'Paused'}</span>
-              <div className={`w-8 h-4 rounded-full relative transition-colors ${follow ? 'bg-[#adc6ff]/20' : 'bg-[#353437]'}`}>
-                <div className={`absolute top-0.5 w-3 h-3 rounded-full transition-all ${follow ? 'right-0.5 bg-[#adc6ff]' : 'left-0.5 bg-zinc-600'}`} />
+              <span className="text-[10px] font-bold text-lf-ink uppercase tracking-widest">{follow ? 'Follow · 1s' : 'Paused'}</span>
+              <div className={`w-8 h-4 rounded-full relative transition-colors ${follow ? 'bg-lf-accent/20' : 'bg-lf-soft'}`}>
+                <div className={`absolute top-0.5 w-3 h-3 rounded-full transition-colors ${follow ? 'right-0.5 bg-lf-accent' : 'left-0.5 bg-lf-muted'}`} />
               </div>
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 bg-[#353437]/40 px-3 py-1.5 rounded-lg text-xs font-medium text-[#c2c6d6]">
+            <div className="flex items-center gap-2 bg-lf-soft px-3 py-1.5 rounded text-xs font-medium text-lf-muted">
               <span>Latest 100 lines</span>
             </div>
             <button
               disabled={!logs.length} onClick={() => setHidden({ id: active, total: result.data.total_lines, timestamp: logs.at(-1).ts })}
-              className="flex items-center gap-2 px-4 py-1.5 text-xs font-bold text-[#ffb4ab] bg-[#ffb4ab]/10 hover:bg-[#ffb4ab]/20 rounded-lg transition-all active:scale-95"
+              className="flex items-center gap-2 px-4 py-1.5 text-xs font-bold text-lf-ink bg-lf-soft hover:bg-lf-soft rounded transition-colors active:scale-95"
             >
               <span className="material-symbols-outlined text-sm">delete_sweep</span>
               Clear view
@@ -115,48 +115,49 @@ export default function LogsPage() {
         </div>
 
         {/* Terminal canvas */}
-        <div ref={bottomRef} className="flex-1 overflow-y-auto p-4 md:p-6 font-mono text-[13px] leading-relaxed bg-[#0e0e10]">
+        <div ref={bottomRef} className="flex-1 overflow-y-auto p-4 md:p-6 font-mono text-[13px] leading-relaxed bg-lf-paper">
           <div className="space-y-1">
             {(sources.error || result.error) && <p role="alert">{sources.error || result.error}</p>}
             {(sources.loading || result.loading) && <p>Loading logs…</p>}
             {!sources.loading && !result.loading && !sources.error && !result.error && !filtered.length && <p>No matching log entries.</p>}
             {filtered.map((l, i) => (
-              <div key={i} className="flex flex-wrap gap-x-3 group hover:bg-white/5 px-2 -mx-2 rounded transition-colors">
-                <span className="text-zinc-400 shrink-0 select-none" title={l.ts}>{typeof l.ts === 'string' && /^\d{4}-\d\d-\d\dT/.test(l.ts) ? l.ts.slice(11, 19) : l.ts}</span>
-                <span className={`font-bold shrink-0 ${LEVEL_STYLE[l.level] ?? 'text-zinc-400'}`}>[{l.level}]</span>
-                <span className={`min-w-0 flex-1 break-all whitespace-pre-wrap ${l.level === 'ERR!' ? 'text-[#ffdad6]' : 'text-zinc-300'}`}>{l.msg}</span>
+              <div key={i} className="flex flex-wrap gap-x-3 group hover:bg-lf-soft px-2 -mx-2 rounded transition-colors">
+                <span className="text-lf-muted shrink-0 select-none" title={l.ts}>{typeof l.ts === 'string' && /^\d{4}-\d\d-\d\dT/.test(l.ts) ? l.ts.slice(11, 19) : l.ts}</span>
+                <span className={`font-bold shrink-0 ${LEVEL_STYLE[l.level] ?? 'text-lf-muted'}`}>[{l.level}]</span>
+                <span className={`min-w-0 flex-1 break-all whitespace-pre-wrap ${l.level === 'ERR!' ? 'text-lf-ink' : 'text-lf-ink'}`}>{l.msg}</span>
               </div>
             ))}
             {/* Blinking cursor */}
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-[#adc6ff] opacity-30 select-none font-mono text-xs">►</span>
-              <div className="w-2 h-4 bg-[#adc6ff] animate-pulse opacity-60" />
+              <span className="text-lf-accent opacity-30 select-none font-mono text-xs">►</span>
+              <div className="w-2 h-4 bg-lf-accent animate-pulse opacity-60" />
             </div>
           </div>
         </div>
 
         {/* Footer filter bar */}
-        <footer className="min-h-20 py-2 flex-wrap shrink-0 bg-[#201f22] border-t border-[#424754]/10 px-6 flex items-center gap-6">
+        <footer className="min-h-20 py-2 flex-wrap shrink-0 bg-lf-paper border-t border-lf-rule px-6 flex items-center gap-6">
           <div className="min-w-40 flex-1 relative flex items-center group">
-            <span className="material-symbols-outlined absolute left-4 text-zinc-500 group-focus-within:text-[#adc6ff] transition-colors">search</span>
+            <span className="material-symbols-outlined absolute left-4 text-lf-muted group-focus-within:text-lf-accent transition-colors">search</span>
             <input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="w-full bg-[#0e0e10] border border-[#424754]/20 rounded-xl pl-12 pr-4 py-3 text-sm font-mono focus:ring-1 focus:ring-[#adc6ff]/50 focus:border-[#adc6ff]/50 transition-all outline-none text-[#e5e1e4] placeholder:text-zinc-600"
+              className="w-full bg-lf-paper border border-lf-rule rounded pl-12 pr-4 py-3 text-sm font-mono focus:ring-1 focus:ring-lf-accent/50 focus:border-lf-accent transition-colors outline-none text-lf-ink placeholder:text-lf-muted"
+              aria-label="Filter logs"
               placeholder="Filter logs by keyword, ID, or level..."
             />
           </div>
-          <div className="flex items-center gap-4 text-zinc-500 text-xs font-mono shrink-0">
+          <div className="flex items-center gap-3 flex-wrap text-lf-muted text-xs font-mono">
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#4cd7f6]" />
+              <span className="h-2 w-2 rounded-full bg-lf-accent" />
               {filtered.length} Lines
             </div>
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#ffb4ab]" />
+              <span className="h-2 w-2 rounded-full bg-lf-ink rounded-none" />
               {errCount} Errors
             </div>
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#d0bcff]" />
+              <span className="h-2 w-2 rounded-full border border-lf-ink" />
               {warnCount} Warnings
             </div>
           </div>

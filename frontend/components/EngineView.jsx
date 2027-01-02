@@ -2,15 +2,15 @@
 
 export function EngineView({ title, query, children }) {
   return (
-    <section className="space-y-6">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-        <button className="rounded-lg border px-4 py-2" onClick={query.refresh}>Refresh</button>
+    <main className="lf-section space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="lf-title">{title}</h1>
+        <button className="lf-btn" onClick={query.refresh}>Refresh</button>
       </header>
       {query.loading && <p role="status">Loading…</p>}
-      {query.error && <p role="alert" className="text-red-400">{query.error}</p>}
+      {query.error && <p role="alert" className="text-lf-ink">{query.error}</p>}
       {children}
-    </section>
+    </main>
   );
 }
 

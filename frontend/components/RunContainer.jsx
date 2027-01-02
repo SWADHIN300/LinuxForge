@@ -1,17 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { Button } from '@ui-sdk/react/button';
+import { Field, FieldLabel } from '@ui-sdk/react/field';
+import { Input } from '@ui-sdk/react/input';
 import { containersApi } from '@/lib/api';
 import DockerSettings, { dockerSettings } from './DockerSettings';
 
-const field = 'mt-2 w-full rounded-lg border border-[#424754] bg-[#0e0e10] px-3 py-3 font-mono text-sm font-normal text-[#e5e1e4] focus:border-[#adc6ff]';
+const field = 'lf-field';
 const policies = { no: 'Never', 'on-failure': 'On failure', always: 'Always', 'unless-stopped': 'Unless stopped' };
 
 export function RestartPolicy({ value, onChange, disabled, compact = false }) {
   return (
-    <label className={compact ? 'flex items-center gap-2 text-xs text-[#c2c6d6]' : 'text-sm font-semibold'}>
+    <label className={compact ? 'flex flex-wrap items-center gap-2 text-xs text-lf-muted' : 'text-sm font-semibold'}>
       Auto-restart
-      <select disabled={disabled} className={compact ? 'rounded-lg border border-[#424754] bg-[#201f22] p-2 text-sm text-[#e5e1e4]' : field}
+      <select disabled={disabled} className={compact ? 'rounded border border-lf-muted bg-lf-paper p-2 text-xs text-lf-ink' : field + ' mt-2'}
         value={value || 'no'} onChange={(e) => onChange(e.target.value)}>
         {Object.entries(policies).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
@@ -91,18 +95,18 @@ export default function RunContainer({ runtime, registry, onClose, onLaunch }) {
 
   return (
     <dialog ref={dialog} aria-labelledby="run-title" onClose={onClose} onCancel={(event) => { if (creating) event.preventDefault(); }}
-      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-[#424754] bg-[#1c1b1d] p-5 text-[#e5e1e4] shadow-2xl backdrop:bg-black/75 sm:p-7">
+      className="lf-dialog">
       <div className="mb-6 flex items-center justify-between gap-3">
-        <h2 id="run-title" className="font-['Space_Grotesk'] text-2xl font-bold">Run New Container</h2>
-        <button aria-label="Close" disabled={creating} onClick={() => dialog.current.close()} className="rounded-lg p-2 hover:bg-[#353437]">
+        <h2 id="run-title">Run container</h2>
+        <Button aria-label="Close launch dialog" disabled={creating} onClick={() => dialog.current.close()} className="lf-tool">
           <span aria-hidden="true" className="material-symbols-outlined">close</span>
-        </button>
+        </Button>
       </div>
       <form onSubmit={launch}>
         <fieldset disabled={creating || !!progress || runtime.loading} className="grid min-w-0 gap-5 text-sm font-semibold">
           <div>
             <label>Runtime
-              <select className={field} value={docker ? 'docker' : 'native'} onChange={(e) => {
+              <select className={field + ' mt-2'} value={docker ? 'docker' : 'native'} onChange={(e) => {
                 setEngine(e.target.value);
                 choose(null);
               }}>
@@ -110,66 +114,77 @@ export default function RunContainer({ runtime, registry, onClose, onLaunch }) {
                 <option value="native">LinuxForge · C engine</option>
               </select>
             </label>
-            <p className="mt-2 text-xs font-normal leading-relaxed text-[#c2c6d6]">
+            <p className="mt-2 text-xs font-normal leading-relaxed text-lf-muted">
               {process.env.NEXT_PUBLIC_PRACTICE === 'true' ? 'Practice mode simulates launches without running your command.' :
                 runtime.loading ? 'Checking runtimes…' : docker ? 'Select a local image or enter a public Docker Hub name. Only pull images you trust.' :
                 'Uses the LinuxForge registry. Native launches require a Linux engine with root privileges. Choose Docker to run as an ordinary user.'}
             </p>
-            {!runtime.loading && !runtime.data?.available && <p className="mt-2 text-xs font-normal text-[#ffcf99]">
+            {!runtime.loading && !runtime.data?.available && <p className="mt-2 text-xs font-normal text-lf-accent">
               {runtime.error || runtime.data?.error || 'Docker is unavailable.'}
             </p>}
           </div>
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-            <label className="min-w-0">Image
-              {docker ? <>
-                <input required className={field} list="docker-images" placeholder="owner/image:tag" autoComplete="off"
-                  value={image} onChange={e => choose(e.target.value)} />
+            {docker ? (
+              <Field className="min-w-0 gap-2">
+                <FieldLabel>Image <span aria-hidden="true" className="text-xs font-normal text-lf-accent">(required)</span></FieldLabel>
+                <Input required className={field} list="docker-images" placeholder={localDocker ? 'owner/image:tag' : 'e.g. alpine:latest'}
+                  autoComplete="off" value={image} onValueChange={choose} />
                 <datalist id="docker-images">{images.map(tag => <option key={tag} value={tag} />)}</datalist>
-              </> : <select required className={field} value={image} onChange={(e) => choose(e.target.value)}>
-                {!images.length && <option value="">{loading ? 'Loading…' : 'No local images'}</option>}
-                {images.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
-              </select>}
-            </label>
-            <label className="min-w-0">Container name
-              <input className={field} name="name" placeholder="Optional, e.g. demo-web" />
-            </label>
+              </Field>
+            ) : (
+              <label className="min-w-0">Image <span aria-hidden="true" className="text-xs font-normal text-lf-accent">(required)</span>
+                <select required className={field + ' mt-2'} value={image} onChange={(e) => choose(e.target.value)}>
+                  {!images.length && <option value="">{loading ? 'Loading…' : 'No local images'}</option>}
+                  {images.map(tag => <option key={tag} value={tag}>{tag}</option>)}
+                </select>
+              </label>
+            )}
+            <Field className="min-w-0 gap-2">
+              <FieldLabel>Container name</FieldLabel>
+              <Input className={field} name="name" placeholder="Optional, e.g. demo-web" />
+            </Field>
           </div>
           {localDocker && <div className="-mt-2 flex flex-wrap items-center gap-3 text-xs">
-            <button type="button" disabled={!image.trim()} onClick={pull}
-              className="rounded-lg bg-[#adc6ff]/10 px-3 py-2 text-[#adc6ff] hover:bg-[#adc6ff]/20 disabled:opacity-50">
+            <Button type="button" disabled={!image.trim()} onClick={pull}
+              className="lf-btn" data-agent-confirm="Downloads this image from Docker Hub">
               {missing ? 'Pull from Docker Hub' : 'Pull latest copy'}
-            </button>
-            <span role="status" className="min-w-0 flex-1 break-words font-normal text-[#c2c6d6]">
+            </Button>
+            <span role="status" className="min-w-0 flex-1 break-words font-normal text-lf-muted">
               {progress || (missing ? 'Pull the image before launching.' : 'Available locally')}
             </span>
           </div>}
-          <label>Command
-            <input className={field} name="command" placeholder="Use the image default" value={command ?? (docker ? defaultCommand(image) : '')}
-              onChange={(e) => setCommand(e.target.value)} />
-          </label>
+          <Field className="gap-2">
+            <FieldLabel>Command</FieldLabel>
+            <Input className={field} name="command" placeholder="Use the image default"
+              value={command ?? (docker ? defaultCommand(image) : '')} onValueChange={setCommand} />
+          </Field>
           {localDocker && <DockerSettings volumes={runtime.data?.volumes} />}
           {docker ? <RestartPolicy value={restart} onChange={setRestart} /> : (
             <div className="grid gap-4 sm:grid-cols-2">
-              <label>CPU set<input className={field} name="cpuset" placeholder="Optional, e.g. 0-1" /></label>
+              <Field className="gap-2">
+                <FieldLabel>CPU set</FieldLabel>
+                <Input className={field} name="cpuset" placeholder="Optional, e.g. 0-1" />
+              </Field>
               <label>Mode
-                <select className={field} name="mode">
+                <select className={field + ' mt-2'} name="mode">
                   <option value="rootless">Rootless</option>
                   <option value="privileged">Privileged</option>
                 </select>
               </label>
             </div>
           )}
-          {!loading && !docker && !image && <p className="text-xs font-normal text-[#ffcf99]">
-            {registry.error || 'Create an image in Container Registry before launching.'}</p>}
-          {error && <p role="alert" className="break-words font-normal text-[#ffb4ab]">{error}</p>}
+          {!loading && !docker && !image && <p className="text-xs font-normal text-lf-accent">
+            {registry.error || <>Create an image in the <Link className="underline" href="/registry">Container Registry</Link> before launching.</>}</p>}
+          {error && <p role="alert" className="break-words font-normal text-lf-ink">{error}</p>}
           <div className="flex gap-3">
-            <button type="submit" disabled={loading || !image.trim() || missing} className="flex-1 rounded-xl bg-[#adc6ff] px-3 py-3 font-bold text-[#002e6a] hover:bg-[#d8e2ff] disabled:opacity-50">
-              {creating ? 'Launching…' : 'Launch Container'}
-            </button>
-            <button type="button" onClick={() => dialog.current.close()} className="rounded-xl border border-[#424754] px-5 py-3 text-[#c2c6d6] hover:bg-[#353437]">Cancel</button>
+            <Button type="submit" disabled={loading || !image.trim() || missing} className="lf-btn lf-primary flex-1"
+              data-agent-confirm="Launches a new container with the selected settings">
+              {creating ? 'Launching…' : 'Launch container'}
+            </Button>
+            <Button type="button" onClick={() => dialog.current.close()} className="lf-btn">Cancel</Button>
           </div>
         </fieldset>
-        {progress && <button type="button" className="mt-3 text-sm text-[#ffb4ab]" onClick={() => download.current?.abort()}>Cancel pull</button>}
+        {progress && <Button type="button" className="mt-3 text-sm text-lf-ink" onClick={() => download.current?.abort()}>Cancel pull</Button>}
       </form>
     </dialog>
   );

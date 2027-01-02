@@ -1,86 +1,41 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { Button } from '@ui-sdk/react/button';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
 import { useNotifications } from '@/lib/NotificationContext';
 
 export default function NotificationBell() {
   const { notifications, unreadCount, clearAll, markAllRead } = useNotifications();
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    const handler = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const handleOpen = () => {
-    setOpen((o) => !o);
-    if (!open) markAllRead();
-  };
 
   return (
-    <div className="relative" ref={ref}>
-      <button
-        onClick={handleOpen}
-        className="relative w-9 h-9 rounded-xl flex items-center justify-center hover:bg-[var(--bg-secondary)] transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-      >
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-          />
-        </svg>
+    <Popover onOpenChange={open => { if (open) markAllRead(); }}>
+      <PopoverTrigger aria-label="Notifications" className="lf-tool relative">
+        <span className="material-symbols-outlined" aria-hidden="true">notifications</span>
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 w-4.5 h-4.5 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center min-w-[18px] h-[18px] shadow-lg">
+          <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-lf-accent text-xs font-bold text-lf-on-accent">
             {unreadCount}
           </span>
         )}
-      </button>
-
-      {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl shadow-2xl animate-slide-down z-50 overflow-hidden">
-          {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-color)]">
-            <span className="font-semibold text-sm text-[var(--text-primary)]">🔔 Notifications</span>
-            <button
-              onClick={clearAll}
-              className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
-            >
-              Clear
-            </button>
-          </div>
-
-          {/* List */}
-          <div className="max-h-72 overflow-y-auto">
-            {notifications.length === 0 ? (
-              <div className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">
-                No notifications
-              </div>
-            ) : (
-              notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className={`px-4 py-3 border-b border-[var(--border-color)] last:border-0 hover:bg-[var(--bg-secondary)] transition-colors ${
-                    !n.read ? 'bg-blue-500/5' : ''
-                  }`}
-                >
-                  <div className="flex items-start gap-2">
-                    <span className="text-base mt-0.5">{n.icon}</span>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm text-[var(--text-primary)]">{n.message}</div>
-                      <div className="text-xs text-[var(--text-muted)] mt-0.5">{n.time}</div>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={10} className="w-80 max-w-[92vw] rounded border border-lf-muted bg-lf-paper text-lf-ink gap-0 overflow-hidden p-0">
+        <div className="flex items-center justify-between border-b border-lf-rule p-4">
+          <PopoverTitle>Notifications</PopoverTitle>
+          {notifications.length > 0 && <Button onClick={clearAll} className="text-xs font-medium underline underline-offset-4">Clear all</Button>}
         </div>
-      )}
-    </div>
+        <div className="max-h-72 overflow-y-auto">
+          {notifications.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-lf-muted">No notifications</p>
+          ) : notifications.map(n => (
+            <div key={n.id} className="flex items-start gap-2 border-b border-lf-rule px-4 py-3 last:border-0">
+              <span aria-hidden="true">{n.icon}</span>
+              <div className="min-w-0">
+                <p className="break-words text-sm">{n.message}</p>
+                <p className="mt-1 text-xs text-lf-muted">{n.time}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

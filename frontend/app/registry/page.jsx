@@ -186,73 +186,68 @@ export default function RegistryPage() {
   };
 
   return (
-    <div className="space-y-8 animate-fade-in">
+    <div className="lf-section space-y-8 animate-fade-in">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-['Space_Grotesk'] text-4xl font-bold tracking-tight text-[#e5e1e4] mb-2">Container Registry</h1>
-          <p className="text-[#c2c6d6]">{process.env.NEXT_PUBLIC_PRACTICE === 'true'
+          <h1 className="lf-title mb-2">Container Registry</h1>
+          <p className="text-lf-muted">{process.env.NEXT_PUBLIC_PRACTICE === 'true'
             ? 'Practice images saved in this browser.'
-            : 'Images in the local LinuxForge registry. Docker images are listed separately in Run New Container.'}</p>
+            : 'Images in the local LinuxForge registry. Docker images are listed separately in Run container.'}</p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-4">
-          <div className="relative">
-            <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[#8c909f]">search</span>
+          <div className="relative max-w-full">
+            <span aria-hidden="true" className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-lf-muted">search</span>
             <input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="bg-[#201f22] border border-[#424754]/30 rounded-xl pl-12 pr-6 py-3 text-sm focus:outline-none focus:border-[#adc6ff]/50 w-72 max-w-full transition-all text-[#e5e1e4]"
+              className="h-10 rounded border border-lf-muted pl-12 pr-4 text-sm w-72 max-w-full" aria-label="Filter registry"
               placeholder="Filter registry..."
             />
           </div>
-          <button onClick={() => setPushOpen(true)} className="bg-[#adc6ff] hover:bg-[#adc6ff]/90 text-[#002e6a] px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-all shadow-lg shadow-[#adc6ff]/10">
-            <span className="material-symbols-outlined">add_box</span>+ Create Image
+          <button onClick={() => setPushOpen(true)} className="lf-btn lf-primary">
+            <span aria-hidden="true" className="material-symbols-outlined">add</span>Create Image
           </button>
         </div>
       </div>
 
       {(error || success) && (
-        <div className={`rounded-xl border px-5 py-4 text-sm ${error ? 'border-[#ffb4ab]/30 bg-[#93000a]/10 text-[#ffdad6]' : 'border-[#4cd7f6]/20 bg-[#009eb9]/10 text-[#e6f7ff]'}`}>
+        <div className={`rounded border px-5 py-4 text-sm ${error ? 'border-lf-muted bg-lf-soft text-lf-ink' : 'border-lf-accent/20 bg-lf-accent/10 text-lf-hover'}`}>
           {error || success}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <dl className="lf-summary">
         {[
-          { icon: 'inventory_2', val: images.length, label: 'Images', color: 'border-[#adc6ff]', iconColor: 'text-[#adc6ff]', bg: 'bg-[#adc6ff]/10' },
-          { icon: 'database', val: repositories, label: 'Repositories', color: 'border-[#d0bcff]', iconColor: 'text-[#d0bcff]', bg: 'bg-[#d0bcff]/10' },
-          { icon: 'speed', val: (totalSize / 1048576).toFixed(2), label: 'Total Size', suffix: 'MiB', color: 'border-[#4cd7f6]', iconColor: 'text-[#4cd7f6]', bg: 'bg-[#4cd7f6]/10' },
-        ].map((s) => (
-          <div key={s.label} className={`bg-[#1c1b1d] p-6 rounded-xl ${s.color} border-t-2 flex items-center gap-5`}>
-            <div className={`h-12 w-12 rounded-lg ${s.bg} flex items-center justify-center`}>
-              <span className={`material-symbols-outlined ${s.iconColor}`}>{s.icon}</span>
-            </div>
-            <div>
-              <div className="text-3xl font-['Space_Grotesk'] font-bold text-[#e5e1e4]">{loading || loadError ? '—' : s.val}</div>
-              <div className="text-xs text-[#c2c6d6] uppercase tracking-widest font-bold">{s.label}{s.suffix ? ` • ${s.suffix}` : ''}</div>
-            </div>
+          ['Images', images.length],
+          ['Repositories', repositories],
+          ['Total size', (totalSize / 1048576).toFixed(2) + ' MiB'],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{loading || loadError ? '—' : value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
 
-      <div className="bg-[#201f22] rounded-xl overflow-x-auto shadow-2xl">
-        <table className="w-full text-left border-collapse">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse [overflow-wrap:normal]">
           <thead>
-            <tr className="bg-[#2a2a2c]/50 border-b border-[#424754]/20">
+            <tr className="border-b border-lf-rule font-mono">
               {['Image Name','Tag','Size','Layers','Created','Actions'].map((h) => (
-                <th key={h} className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-[#c2c6d6]">{h}</th>
+                <th key={h} className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-lf-muted">{h}</th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#424754]/10">
+          <tbody className="divide-y divide-lf-rule">
             {loading && (
               <tr>
-                <td colSpan={6} className="px-6 py-10 text-center text-[#8c909f]">Loading registry images...</td>
+                <td colSpan={6} className="px-6 py-10 text-center text-lf-muted">Loading registry images...</td>
               </tr>
             )}
 
             {!loading && filteredImages.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-6 py-10 text-center text-[#8c909f]">{loadError || 'No registry images found.'}</td>
+                <td colSpan={6} className="px-6 py-10 text-center text-lf-muted">{loadError || 'No registry images found.'}</td>
               </tr>
             )}
 
@@ -265,41 +260,42 @@ export default function RegistryPage() {
 
       {pushOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-[#131315]/80 backdrop-blur-md" onClick={resetModal} />
-          <div className="relative bg-[#201f22] border border-[#424754]/30 rounded-2xl w-full max-w-xl max-h-full overflow-y-auto shadow-[0_32px_64px_-12px_rgba(173,198,255,0.15)]">
-            <div className="p-8">
+          <div className="absolute inset-0 bg-black/45" onClick={resetModal} />
+          <div className="relative bg-lf-paper border border-lf-rule rounded w-full max-w-xl max-h-full overflow-y-auto">
+            <div className="p-4 sm:p-7">
               <div className="flex items-start justify-between mb-8">
                 <div>
-                  <h2 className="text-2xl font-bold font-['Space_Grotesk'] mb-1 text-[#e5e1e4]">Create Image</h2>
-                  <p className="text-[#c2c6d6] text-sm">{process.env.NEXT_PUBLIC_PRACTICE === 'true'
+                  <h2 className="text-2xl font-bold font-['Space_Grotesk'] mb-1 text-lf-ink">Create Image</h2>
+                  <p className="text-lf-muted text-sm">{process.env.NEXT_PUBLIC_PRACTICE === 'true'
                     ? 'Practice mode saves image details in this browser. Files stay on your device.'
                     : 'Build from a local context folder or import a rootfs tarball.'}</p>
                 </div>
-                <button onClick={resetModal} className="text-[#8c909f] hover:text-[#e5e1e4]"><span className="material-symbols-outlined">close</span></button>
+                <button onClick={resetModal} aria-label="Close dialog" className="lf-tool"><span className="material-symbols-outlined">close</span></button>
               </div>
-              <div className="mb-6 flex gap-2 rounded-xl bg-[#131315] p-1">
+              <div className="mb-6 flex gap-2 rounded bg-lf-soft p-1">
                 {[
                   { id: 'upload', label: 'Import Tarball' },
                   { id: 'build', label: 'Build From Context' },
                 ].map((option) => (
                   <button
                     key={option.id}
+                    aria-pressed={mode === option.id}
                     onClick={() => setMode(option.id)}
-                    className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-all ${mode === option.id ? 'bg-[#adc6ff] text-[#002e6a]' : 'text-[#8c909f] hover:text-[#e5e1e4]'}`}
+                    className={`flex-1 rounded px-4 py-2 text-sm font-semibold transition-colors ${mode === option.id ? 'bg-lf-accent text-lf-on-accent' : 'text-lf-muted hover:text-lf-ink'}`}
                   >
                     {option.label}
                   </button>
                 ))}
               </div>
               <div className="space-y-6">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-widest text-[#adc6ff] mb-2">Image Name</label>
-                    <input value={imageName} onChange={(e) => setImageName(e.target.value)} placeholder="e.g. web-app" className="w-full bg-[#0e0e10] border border-[#424754] rounded-xl px-4 py-3 text-sm text-[#e5e1e4] focus:ring-1 focus:ring-[#adc6ff] focus:border-[#adc6ff] outline-none" />
+                    <label htmlFor="imageName" className="block text-sm font-semibold mb-2">Image Name</label>
+                    <input id="imageName" value={imageName} onChange={(e) => setImageName(e.target.value)} placeholder="e.g. web-app" className="lf-field" />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-widest text-[#adc6ff] mb-2">Tag</label>
-                    <input value={tag} onChange={(e) => setTag(e.target.value)} className="w-full bg-[#0e0e10] border border-[#424754] rounded-xl px-4 py-3 text-sm text-[#e5e1e4] font-mono focus:ring-1 focus:ring-[#adc6ff] focus:border-[#adc6ff] outline-none" />
+                    <label htmlFor="tag" className="block text-sm font-semibold mb-2">Tag</label>
+                    <input id="tag" value={tag} onChange={(e) => setTag(e.target.value)} className="lf-field" />
                   </div>
                 </div>
                 {mode === 'upload' ? (
@@ -307,15 +303,15 @@ export default function RegistryPage() {
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="w-full p-8 border-2 border-dashed border-[#424754]/50 rounded-2xl flex flex-col items-center justify-center bg-[#1c1b1d]/30 hover:border-[#adc6ff]/50 transition-colors cursor-pointer group"
+                      className="w-full p-8 border-2 border-dashed border-lf-rule rounded flex flex-col items-center justify-center bg-lf-paper hover:border-lf-accent/50 transition-colors cursor-pointer group"
                     >
-                      <div className="h-12 w-12 rounded-full bg-[#adc6ff]/10 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                        <span className="material-symbols-outlined text-[#adc6ff]">cloud_upload</span>
+                      <div className="h-12 w-12 rounded-full bg-lf-accent/10 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                        <span className="material-symbols-outlined text-lf-accent">cloud_upload</span>
                       </div>
-                      <div className="text-sm font-semibold text-[#e5e1e4] mb-1">
+                      <div className="text-sm font-semibold text-lf-ink mb-1">
                         {selectedFile ? selectedFile.name : 'Choose image tarball'}
                       </div>
-                      <div className="text-xs text-[#c2c6d6]">Supported: `.tar.gz` root filesystem archives</div>
+                      <div className="text-xs text-lf-muted">Supported: `.tar.gz` root filesystem archives</div>
                     </button>
                     <input
                       ref={fileInputRef}
@@ -326,19 +322,20 @@ export default function RegistryPage() {
                     />
                   </>
                 ) : (
-                  <div className="space-y-4 rounded-2xl border border-[#424754]/30 bg-[#1c1b1d]/40 p-5">
+                  <div className="space-y-4 rounded border border-lf-rule bg-lf-paper p-5">
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-widest text-[#adc6ff] mb-2">Context Directory</label>
-                      <input value={contextDir} onChange={(e) => setContextDir(e.target.value)} placeholder="e.g. examples/node-app" className="w-full bg-[#0e0e10] border border-[#424754] rounded-xl px-4 py-3 text-sm text-[#e5e1e4] focus:ring-1 focus:ring-[#adc6ff] focus:border-[#adc6ff] outline-none font-mono" />
+                      <label htmlFor="contextDir" className="block text-sm font-semibold mb-2">Context Directory</label>
+                      <input id="contextDir" value={contextDir} onChange={(e) => setContextDir(e.target.value)} placeholder="e.g. examples/node-app" className="lf-field" />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-widest text-[#adc6ff] mb-2">Start Command</label>
-                      <input value={buildCommand} onChange={(e) => setBuildCommand(e.target.value)} placeholder="Optional override, e.g. npm start" className="w-full bg-[#0e0e10] border border-[#424754] rounded-xl px-4 py-3 text-sm text-[#e5e1e4] focus:ring-1 focus:ring-[#adc6ff] focus:border-[#adc6ff] outline-none font-mono" />
+                      <label htmlFor="buildCommand" className="block text-sm font-semibold mb-2">Start Command</label>
+                      <input id="buildCommand" value={buildCommand} onChange={(e) => setBuildCommand(e.target.value)} placeholder="Optional override, e.g. npm start" className="lf-field" />
                     </div>
                     <button
                       type="button"
+                      aria-pressed={nodeRuntime}
                       onClick={() => setNodeRuntime((prev) => !prev)}
-                      className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm transition-all ${nodeRuntime ? 'border-[#4cd7f6]/40 bg-[#4cd7f6]/10 text-[#e6f7ff]' : 'border-[#424754] bg-[#0e0e10] text-[#8c909f]'}`}
+                      className={`flex items-center justify-between rounded border px-4 py-3 text-sm transition-colors ${nodeRuntime ? 'border-lf-accent/40 bg-lf-accent/10 text-lf-hover' : 'border-lf-rule bg-lf-paper text-lf-muted'}`}
                     >
                       <span>Use Node runtime hint</span>
                       <span className="font-mono text-xs">{nodeRuntime ? 'ON' : 'OFF'}</span>
@@ -350,19 +347,19 @@ export default function RegistryPage() {
                 <button
                   onClick={mode === 'upload' ? handleUpload : handleBuild}
                   disabled={uploading}
-                  className="flex-1 bg-[#adc6ff] text-[#002e6a] font-bold py-4 rounded-xl shadow-lg shadow-[#adc6ff]/20 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-60"
+                  className="lf-btn lf-primary flex-1"
                 >
                   {uploading ? (mode === 'upload' ? 'Uploading...' : 'Building...') : (mode === 'upload' ? 'Start Upload' : 'Build Image')}
                 </button>
-                <button onClick={resetModal} disabled={uploading} className="px-8 py-4 bg-[#353437] font-bold rounded-xl text-[#e5e1e4] hover:bg-[#424754] transition-colors disabled:opacity-50">Cancel</button>
+                <button onClick={resetModal} disabled={uploading} className="lf-btn">Cancel</button>
               </div>
             </div>
-            <div className="bg-[#0e0e10] p-4 border-t border-[#424754]/20">
+            <div className="bg-lf-paper p-4 border-t border-lf-rule">
               <div className="flex items-center gap-2 mb-2">
-                <div className="h-2 w-2 rounded-full bg-[#4cd7f6] animate-pulse" />
-                <span className="text-[10px] font-mono text-[#4cd7f6] uppercase tracking-widest">{mode === 'upload' ? 'Ready for Import' : 'Ready for Build'}</span>
+                <div className="h-2 w-2 rounded-full bg-lf-accent animate-pulse" />
+                <span className="text-[10px] font-mono text-lf-accent uppercase tracking-widest">{mode === 'upload' ? 'Ready for Import' : 'Ready for Build'}</span>
               </div>
-              <div className="text-[11px] font-mono text-[#8c909f]">
+              <div className="text-[11px] font-mono text-lf-muted">
                 {mode === 'upload'
                   ? '> mycontainer import archive.tar.gz image:tag'
                   : '> mycontainer image build ./context image:tag --node'}
@@ -378,47 +375,47 @@ export default function RegistryPage() {
 function FragmentRow({ image, onToggle }) {
   return (
     <>
-      <tr className="hover:bg-[#1c1b1d] transition-colors cursor-pointer" onClick={onToggle}>
+      <tr className="hover:bg-lf-soft transition-colors cursor-pointer" onClick={onToggle}>
         <td className="px-6 py-4">
           <div className="flex items-center gap-3">
-            <span className={`material-symbols-outlined ${image.expanded ? 'text-[#adc6ff]' : 'text-[#8c909f]'}`}>box</span>
-            <span className="font-semibold text-[#e5e1e4]">{image.name}</span>
+            <span className={`material-symbols-outlined ${image.expanded ? 'text-lf-accent' : 'text-lf-muted'}`}>box</span>
+            <span className="font-semibold text-lf-ink">{image.name}</span>
           </div>
         </td>
-        <td className="px-6 py-4"><span className="font-mono bg-[#353437] px-2 py-1 rounded text-xs text-[#e5e1e4]">{image.tag}</span></td>
-        <td className="px-6 py-4 text-[#c2c6d6]">{image.size}</td>
-        <td className="px-6 py-4 text-[#c2c6d6]">{image.layers} layers</td>
-        <td className="px-6 py-4 text-[#c2c6d6]">{image.created}</td>
+        <td className="px-6 py-4"><span className="font-mono bg-lf-soft px-2 py-1 rounded text-xs text-lf-ink">{image.tag}</span></td>
+        <td className="px-6 py-4 text-lf-muted">{image.size}</td>
+        <td className="px-6 py-4 text-lf-muted">{image.layers} layers</td>
+        <td className="px-6 py-4 text-lf-muted">{image.created}</td>
         <td className="px-6 py-4">
-          <button className="p-2 hover:bg-[#353437] rounded-lg transition-colors text-[#8c909f]">
+          <button aria-expanded={image.expanded} aria-label={`Image details for ${image.name}`} className="p-2 hover:bg-lf-soft rounded transition-colors text-lf-muted">
             <span className="material-symbols-outlined">{image.expanded ? 'expand_less' : 'expand_more'}</span>
           </button>
         </td>
       </tr>
       {image.expanded && (
-        <tr className="bg-[#0e0e10]/50">
-          <td className="px-12 py-6" colSpan={6}>
+        <tr className="bg-lf-paper">
+          <td className="px-6 py-5 bg-lf-soft" colSpan={6}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-lg bg-[#2a2a2c] border-l-2 border-[#adc6ff]">
-                <div className="text-[10px] text-[#8c909f] uppercase tracking-widest mb-2">Runtime</div>
-                <div className="text-sm text-[#e5e1e4] font-mono">{image.runtime}</div>
+              <div className="min-w-0">
+                <div className="text-xs font-mono text-lf-muted uppercase tracking-widest mb-1">Runtime</div>
+                <div className="text-sm text-lf-ink font-mono">{image.runtime}</div>
               </div>
-              <div className="p-4 rounded-lg bg-[#2a2a2c] border-l-2 border-[#4cd7f6]">
-                <div className="text-[10px] text-[#8c909f] uppercase tracking-widest mb-2">Command</div>
-                <div className="text-sm text-[#e5e1e4] font-mono break-all">{image.cmd}</div>
+              <div className="min-w-0">
+                <div className="text-xs font-mono text-lf-muted uppercase tracking-widest mb-1">Command</div>
+                <div className="text-sm text-lf-ink font-mono break-all">{image.cmd}</div>
               </div>
-              <div className="p-4 rounded-lg bg-[#2a2a2c] border-l-2 border-[#d0bcff]">
-                <div className="text-[10px] text-[#8c909f] uppercase tracking-widest mb-2">Source</div>
-                <div className="text-sm text-[#e5e1e4] font-mono break-all">{image.source || 'Direct import'}</div>
+              <div className="min-w-0">
+                <div className="text-xs font-mono text-lf-muted uppercase tracking-widest mb-1">Source</div>
+                <div className="text-sm text-lf-ink font-mono break-all">{image.source || 'Direct import'}</div>
               </div>
-              <div className="p-4 rounded-lg bg-[#2a2a2c] border-l-2 border-[#ffcf99]">
-                <div className="text-[10px] text-[#8c909f] uppercase tracking-widest mb-2">Digest</div>
-                <div className="text-sm text-[#e5e1e4] font-mono break-all">{image.digest || 'Not available'}</div>
+              <div className="min-w-0">
+                <div className="text-xs font-mono text-lf-muted uppercase tracking-widest mb-1">Digest</div>
+                <div className="text-sm text-lf-ink font-mono break-all">{image.digest || 'Not available'}</div>
               </div>
               {image.description && (
-                <div className="p-4 rounded-lg bg-[#2a2a2c] border-l-2 border-[#8ce9a0] md:col-span-2">
-                  <div className="text-[10px] text-[#8c909f] uppercase tracking-widest mb-2">Description</div>
-                  <div className="text-sm text-[#e5e1e4]">{image.description}</div>
+                <div className="min-w-0 md:col-span-2">
+                  <div className="text-xs font-mono text-lf-muted uppercase tracking-widest mb-1">Description</div>
+                  <div className="text-sm text-lf-ink">{image.description}</div>
                 </div>
               )}
             </div>

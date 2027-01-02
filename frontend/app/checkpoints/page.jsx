@@ -39,7 +39,7 @@ export default function CheckpointsPage() {
       <label>Container <select name="id" required>{query.data.containers.map((c) =>
         <option key={c.id} value={c.id}>{c.name || c.id}</option>)}</select></label>
       <label>Checkpoint name <input name="checkpoint" required maxLength={63} pattern="[A-Za-z0-9][A-Za-z0-9_.\u002D]*"/></label>
-      <button className="rounded-lg border px-4 py-2" disabled={busy}>Create checkpoint</button>
+      <button className="lf-btn lf-primary" disabled={busy}>Create checkpoint</button>
     </form>}
     {message && <p role="status">{message}</p>}
     <Records columns={['Checkpoint', 'Source', 'Created', 'Snapshot type']}
@@ -49,7 +49,7 @@ export default function CheckpointsPage() {
       <label>Checkpoint <select required name="checkpoint">{query.data.checkpoints.map((c) =>
         <option key={c.checkpoint}>{c.checkpoint}</option>)}</select></label>
       <label>Restored container name <input required name="name"/></label>
-      <button className="rounded-lg border px-4 py-2" disabled={busy}>Restore files and configuration</button>
+      <button className="lf-btn lf-primary" disabled={busy}>Restore files and configuration</button>
     </form>}
   </EngineView>;
 }

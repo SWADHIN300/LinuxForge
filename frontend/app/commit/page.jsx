@@ -32,7 +32,7 @@ export default function CommitPage() {
       <label>Image name <input required name="name" maxLength={63}/></label>
       <label>Tag <input required name="tag" maxLength={31} defaultValue="latest"/></label>
       <label>Description <input name="description" maxLength={1024}/></label>
-      <button className="rounded-lg border px-4 py-2" disabled={busy}>{busy ? 'Committing…' : 'Commit image'}</button>
+      <button className="lf-btn lf-primary" disabled={busy}>{busy ? 'Committing…' : 'Commit image'}</button>
     </form>}
     {query.data?.containers.length === 0 && <p>Create a container to commit an image.</p>}
     {message && <p role="status">{message}</p>}

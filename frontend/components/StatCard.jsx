@@ -6,43 +6,43 @@
  */
 export default function StatCard({ label, value, sub, icon, accent = 'none', pulse = false }) {
   const borderMap = {
-    primary:   'border-t-[#adc6ff]',
-    tertiary:  'border-t-[#4cd7f6]',
-    secondary: 'border-t-[#d0bcff]',
-    error:     'border-t-[#ffb4ab]',
-    none:      'border-t-[#424754]',
+    primary:   'border-t-lf-accent',
+    tertiary:  'border-t-lf-accent',
+    secondary: 'border-t-lf-accent',
+    error:     'border-t-lf-ink',
+    none:      'border-t-lf-rule',
   };
 
   const valueColorMap = {
-    primary:   'text-[#adc6ff]',
-    tertiary:  'text-[#4cd7f6]',
-    secondary: 'text-[#d0bcff]',
-    error:     'text-[#ffb4ab]',
-    none:      'text-[#e5e1e4]',
+    primary:   'text-lf-accent',
+    tertiary:  'text-lf-accent',
+    secondary: 'text-lf-accent',
+    error:     'text-lf-ink',
+    none:      'text-lf-ink',
   };
 
   const subColorMap = {
-    primary:   'text-[#adc6ff]',
-    tertiary:  'text-[#4cd7f6]',
-    secondary: 'text-[#d0bcff]',
-    error:     'text-[#ffb4ab]',
-    none:      'text-[#8c909f]',
+    primary:   'text-lf-accent',
+    tertiary:  'text-lf-accent',
+    secondary: 'text-lf-accent',
+    error:     'text-lf-ink',
+    none:      'text-lf-muted',
   };
 
   return (
     <div
-      className={`bg-[#1c1b1d] rounded-xl p-6 border-t-2 ${borderMap[accent] ?? borderMap.none} relative overflow-hidden transition-all hover:bg-[#201f22]`}
+      className={`bg-lf-paper rounded p-6 border-t-2 ${borderMap[accent] ?? borderMap.none} relative overflow-hidden transition-colors hover:bg-lf-paper`}
     >
       {/* Label row */}
       <div className="flex justify-between items-start mb-4">
-        <span className="text-[11px] font-bold font-['Inter'] uppercase tracking-widest text-[#8c909f]">
+        <span className="text-[11px] font-bold font-['Inter'] uppercase tracking-widest text-lf-muted">
           {label}
         </span>
         {icon && (
           accent === 'tertiary' && pulse ? (
-            <span className="h-2 w-2 rounded-full bg-[#4cd7f6] animate-pulse shadow-[0_0_10px_#4cd7f6]" />
+            <span className="h-2 w-2 rounded-full bg-lf-accent animate-pulse" />
           ) : (
-            <span className="material-symbols-outlined text-[20px] text-zinc-600">{icon}</span>
+            <span className="material-symbols-outlined text-[20px] text-lf-muted">{icon}</span>
           )
         )}
       </div>

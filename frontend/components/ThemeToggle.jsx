@@ -8,12 +8,12 @@ export default function ThemeToggle() {
   return (
     <button
       onClick={toggle}
-      className="relative w-9 h-9 rounded-xl flex items-center justify-center hover:bg-[var(--bg-secondary)] transition-all duration-300 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+      className="relative w-9 h-9 rounded flex items-center justify-center hover:bg-[var(--bg-secondary)] transition-colors duration-300 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
       title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
     >
       {/* Sun */}
       <svg
-        className={`w-5 h-5 absolute transition-all duration-300 ${
+        className={`w-5 h-5 absolute transition-colors duration-300 ${
           theme === 'dark' ? 'opacity-0 rotate-90 scale-0' : 'opacity-100 rotate-0 scale-100'
         }`}
         fill="none"
@@ -29,7 +29,7 @@ export default function ThemeToggle() {
       </svg>
       {/* Moon */}
       <svg
-        className={`w-5 h-5 absolute transition-all duration-300 ${
+        className={`w-5 h-5 absolute transition-colors duration-300 ${
           theme === 'dark' ? 'opacity-100 rotate-0 scale-100' : 'opacity-0 -rotate-90 scale-0'
         }`}
         fill="none"

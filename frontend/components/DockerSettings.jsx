@@ -1,24 +1,24 @@
 import { useRef, useState } from 'react';
 
-const input = 'mt-1 w-full min-w-0 rounded-lg border border-[#424754] bg-[#0e0e10] px-2 py-2 font-mono text-sm text-[#e5e1e4]';
+const input = 'lf-field mt-1 px-2';
 
 function Rows({ title, kind, limit, hint, children }) {
   const counter = useRef(0);
   const [ids, setIds] = useState([]);
   return (
-    <section className="min-w-0 border-t border-[#353437] pt-3">
+    <section className="min-w-0 border-t border-lf-rule pt-3">
       <div className="flex items-center justify-between gap-2">
         <h3>{title}</h3>
-        <button type="button" className="rounded-lg px-2 py-1.5 text-[#adc6ff] hover:bg-[#adc6ff]/10 disabled:opacity-50"
+        <button type="button" className="rounded px-2 py-1.5 text-lf-accent hover:bg-lf-accent/10 disabled:opacity-50"
           disabled={ids.length >= limit} onClick={() => setIds([...ids, counter.current++])}>
           + Add {kind}
         </button>
       </div>
-      <p className="text-xs font-normal leading-relaxed text-[#c2c6d6]">{hint}</p>
+      <p className="text-xs font-normal leading-relaxed text-lf-muted">{hint}</p>
       {ids.map((id, index) => (
-        <div key={id} className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] items-end gap-2 text-xs font-normal text-[#c2c6d6]">
+        <div key={id} className="mt-3 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] items-end gap-2 text-xs font-normal text-lf-muted">
           {children}
-          <button type="button" aria-label={`Remove ${kind} ${index + 1}`} className="h-9 px-1 text-lg hover:text-[#ffb4ab]"
+          <button type="button" aria-label={`Remove ${kind} ${index + 1}`} className="h-9 px-1 text-lg hover:text-lf-ink"
             onClick={() => setIds(ids.filter(key => key !== id))}>×</button>
         </div>
       ))}
